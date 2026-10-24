@@ -1,0 +1,4 @@
+# Every change needs the maintainer's review; the guard and CI files especially.
+* @kaboggs
+/tools/halo-push-guard.sh @kaboggs
+/.github/ @kaboggs

@@ -1,0 +1,40 @@
+# Server-side backstop for the pre-push hook. It runs the same checker over
+# every file version in a pull request or push. Note: it can only flag a bad
+# file after it has reached GitHub; the local hook is what prevents the upload.
+name: push-guard
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  push-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check every file version in the range
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            range="$PR_BASE..$PR_HEAD"
+          elif printf '%s' "$BEFORE" | grep -q '[1-9a-f]'; then
+            range="$BEFORE..$AFTER"
+          else
+            range="$AFTER"
+          fi
+          # the checker comes from the base / previous commit, so a PR can't weaken it (F-05)
+          base="$PR_BASE"; [ "$EVENT" = pull_request ] || base="$BEFORE"
+          if printf '%s' "$base" | grep -q '[1-9a-f]' && git cat-file -e "$base:tools/halo-push-guard.sh" 2>/dev/null; then
+            git show "$base:tools/halo-push-guard.sh" > "$RUNNER_TEMP/guard.sh"
+          else
+            cp tools/halo-push-guard.sh "$RUNNER_TEMP/guard.sh"   # first commit
+          fi
+          bash "$RUNNER_TEMP/guard.sh" --range "$range" --mode collab

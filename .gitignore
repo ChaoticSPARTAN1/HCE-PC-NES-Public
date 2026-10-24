@@ -1,0 +1,67 @@
+# Collaborator repo .gitignore (HCE-PC-SNES-Public / HCE-PC-NES-Public).
+# Everything you generate from your own game files stays on your machine.
+
+# Your game files, extracted data and build outputs.
+/private/
+/build/
+/roms/
+/inputs/
+/captures/
+/evidence/
+/src/gen/
+/assets/gen/
+/src/ui/data06.s
+/src/ui/data07.s
+/src/ui/hud_tiles.inc
+/src/audio/ids.inc
+
+# Local toolchains and downloads.
+/tools-local/
+/downloads/
+/references/
+/original/
+/decomp/
+
+# ROMs, disc images, maps, saves, binaries, archives, media.
+*.sfc
+*.smc
+*.nes
+*.fds
+*.z64
+*.n64
+*.v64
+*.iso
+*.xiso
+*.map
+*.xbe
+*.bin
+*.chr
+*.sav
+*.srm
+*.state
+*.o
+*.obj
+*.elf
+*.dbg
+*.labels
+*.exe
+*.dll
+*.zip
+*.7z
+*.rar
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+*.wav
+*.ogg
+*.mp3
+*.flac
+*.brr
+*.spc
+*.dmc
+*.nsf
+*.mp4
+__pycache__/
+*.pyc

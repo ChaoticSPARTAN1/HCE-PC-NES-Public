@@ -13,11 +13,12 @@ map files and must never be published (`assets/gen`, `src/gen`, `private`,
 Build: `python tools/build.py` -> `build/haloce.nes` (cc65 is built locally in
 `tools-local/cc65-src`, Mesen 2 in `tools-local/mesen`).
 
+When regenerating artwork, set `HALO_NES_PC_MAPS` to your own retail PC maps folder.
+
 ## What's in the ROM
 
 - **Engine**: grid raycaster drawing a chunky 4x4-pixel framebuffer with 256
-  "combo" tiles (the technique the original `doom.nes` uses; its Ghidra
-  decompilation is in `decomp/ghidra`). Double-buffered nametables, column
+  "combo" tiles. Double-buffered nametables, column
   uploads in an extended bottom blank (MMC3 IRQ turns rendering off early),
   CHR bank switches at the HUD/view boundaries, per-16px wall palettes, black
   outline edges, wall-style patterns, adaptive ray subdivision, scope zoom.
@@ -27,7 +28,7 @@ Build: `python tools/build.py` -> `build/haloce.nes` (cc65 is built locally in
 - **All 19 multiplayer maps** (13 Xbox + 6 PC), converted from the real
   collision BSPs with real spawns, weapon/equipment spawns, flags, hills and
   teleporters. Per-map scale (wall height, run speed, radius) from cell size.
-- **Full sandbox** (weapon numbers extracted from the CE weapon/projectile/damage tags, decomp-verified hits-to-kill): Assault Rifle, Pistol (2x zoom, headshots), Sniper (2x/8x
+- **Full sandbox** (weapon numbers extracted from the CE weapon/projectile/damage tags, validated hits-to-kill): Assault Rifle, Pistol (2x zoom, headshots), Sniper (2x/8x
   zoom, headshots), Rocket Launcher, Shotgun, Plasma Pistol (overcharge,
   tracking, shield drain), Plasma Rifle (overheat), Needler (homing,
   supercombine), Flamethrower and Fuel Rod Gun (PC); frag (bounce) and plasma

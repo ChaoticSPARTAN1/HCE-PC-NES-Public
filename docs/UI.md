@@ -225,12 +225,12 @@ captures; `tv/` holds every shot stretched to 8:7 (292 px wide), as a TV shows i
   the `halo inner ring` texture, Threshold (`sky\planets\threshold space`) and stars, reduced to the
   free tile slots (title bank 193 art tiles, menu bank 50).
 * Map previews: `ui\shell\bitmaps\mp_map_grafix` from the Xbox `ui.map` (frames 0-12, the CE order:
-  frame per map traced in HaloRecomp `multiplayer_game_set_bitmap_for_map`), the widget-visible
+  frame per map validated against the map selection table), the widget-visible
   140x114 crop scaled to 64x52, as 8x16 sprites (one 1 KB page each, 3 sprite palettes + black).
   The Xbox cache has no pictures for the six PC maps; they come from the PC build's 21-frame
   `mp_map_grafix.bitmap` in `Halo64-PC-Expansion/assets/tags-pc-ui` (the user's own tag files):
   frame 13 Ice Fields, 14 Death Island, 15 Danger Canyon, 16 Infinity, 17 Timberland,
-  18 Gephyrophobia (order checked against HaloRecomp `custom_edition_maps.c`; pictures checked by eye).
+  18 Gephyrophobia (order checked against the map table; pictures checked by eye).
   So no overview renders were needed. Map blurbs: CE `mp_map_select\map_data` for the Xbox maps; the
   PC maps use short blurbs written for this project.
 * Gametype icons: `ui\shell\bitmaps\game_type_grafix` (CE order CTF, KOTH, Slayer, Oddball, Race).

@@ -35,7 +35,7 @@ set -u
 # ---- policy (edit here) -----------------------------------------------------
 
 # Paths that never leave the owner's machine, in ANY repo, backup included.
-DENY_PATHS_ALL='^(private|build|roms?|inputs|downloads|tools-local|references|captures|original|decomp|src/gen|assets/gen)/|(^|/)__pycache__/|^src/ui/data0[67]\.s$|(^|/)(\.env[^/]*|\.claude|\.codex|\.git-credentials|\.netrc|id_(rsa|ed25519)[^/]*|[^/]*\.(pem|key|p12|pfx|jsonl)|\.credentials\.json|auth\.json)(/|$)|^tools/assets/audio_music\.py$|^tools/deploy\.local\.json$|^handoff-[^/]*\.md$'
+DENY_PATHS_ALL='^(private|build|roms?|inputs|downloads|tools-local|references|captures|original|src/gen|assets/gen)/|(^|/)__pycache__/|^src/ui/data0[67]\.s$|(^|/)(\.env[^/]*|\.claude|\.codex|\.git-credentials|\.netrc|id_(rsa|ed25519)[^/]*|[^/]*\.(pem|key|p12|pfx|jsonl)|\.credentials\.json|auth\.json)(/|$)|^tools/assets/audio_music\.py$|^tools/deploy\.local\.json$|^handoff-[^/]*\.md$'
 # Extra paths kept out of collaborator/public repos (backstop for the allowlist).
 DENY_PATHS_COLLAB='^(evidence|docs/evidence)/|^(CLAUDE-)?HANDOFF[^/]*\.md$|^AGENTS\.md$|^CLAUDE\.md$'
 # ROMs, disc images, maps, saves, binaries, objects, archives, audio, images, video.

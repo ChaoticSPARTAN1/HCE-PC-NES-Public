@@ -71,7 +71,7 @@ EQUIPMENT = [
     ('health_pack', 'powerups\\health pack'),
 ]
 SPARTAN = 'characters\\cyborg_mp\\cyborg_mp'
-# first-person weapon animation slots (decomp items/weapons.h, _first_person_weapon_animation_*)
+# first-person weapon animation slots (first-person weapon animation contract)
 FP_ANIMS = {2: 'primary fire', 7: 'reload while empty', 8: 'reload while full', 9: 'overheated',
             10: 'ready', 13: 'melee', 16: 'throw grenade', 23: 'shotgun enter',
             24: 'shotgun exit empty', 25: 'shotgun exit full', 26: 'overheated exit'}

@@ -10,6 +10,9 @@ cores (agg23 / Spiritualized). All assets are derived from the user's own Halo C
 map files and must never be published (`assets/gen`, `src/gen`, `private`,
 `build`).
 
+Collaborators: see [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the
+branch, pull request and review workflow.
+
 Build: `python tools/build.py` -> `build/haloce.nes` (cc65 is built locally in
 `tools-local/cc65-src`, Mesen 2 in `tools-local/mesen`).
 

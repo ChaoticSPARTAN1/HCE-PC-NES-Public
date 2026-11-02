@@ -1388,6 +1388,16 @@ def main():
     write_b04(pages, variants, t_pals, m_pals)
     write_b06(pages, variants)
     write_b07(t_nt, t_attr, t_pals, m_nt, m_attr, m_pals, prev_recs, icon_recs)
+    # These wrappers are local generated files, absent from source-only exports.
+    exports=['caption_tab, caption_bank, vdesc_tab, mdesc_tab',
+             'txt_mpdesc0, txt_mpdesc1, txt_mpdesc2, txt_mpdesc3',
+             'txt_profdesc0, txt_profdesc1, txt_profdesc2, txt_profdesc3',
+             'txt_editdesc0, txt_editdesc1, txt_editdesc2, txt_editdesc3, txt_editdesc4, txt_editdesc5',
+             'txt_typedesc0, txt_typedesc1, txt_typedesc2, txt_typedesc3, txt_typedesc4']
+    (ROOT/'src/ui/data06.s').write_text('; Generated UI wrapper; local output.\n'+
+        ''.join('.export '+row+'\n' for row in exports)+'.include "../gen/ui/ui_b06.inc"\n')
+    (ROOT/'src/ui/data07.s').write_text('; Generated UI wrapper; local output.\n'+
+        '.export nt_title, nt_menu, prev_tab, icon_tab\n.segment "BANK07"\n.include "../gen/ui/ui_b07.inc"\n')
     print('ok')
 
 

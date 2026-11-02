@@ -7,7 +7,7 @@ Outputs (retail-derived, private):
   build/previews/maps/<id>-<name>.png grid vs source collision
   build/previews/maps/contact-sheet.png
   docs/MAPS.md                        per-map report
-Intermediate cache: private/map-extract/*.pkl
+Intermediate cache: private/map-extract/*.json (data only)
 
 Deterministic: same inputs -> byte-identical outputs.
 """
@@ -32,7 +32,8 @@ import map_flatten
 from map_config import MAPS, DEFAULTS
 
 ROOT = HERE.parents[1]
-SRC = ROOT.parent / 'Halo64-PC-Expansion/source/build/xbox/disc/maps'
+from halo_load import XBOX_MAPS
+SRC = XBOX_MAPS
 CACHE = ROOT / 'private/map-extract'
 OUT_S = ROOT / 'src/gen/maps.s'
 OUT_PREV = ROOT / 'build/previews/maps'
@@ -472,6 +473,9 @@ def process(cfg):
     pal = c['pal']
     palette = [0x0F, pal[0], pal[2], pal[3], 0x0F, pal[1], pal[2], pal[3],
                0x0F, pal[0], pal[4], pal[5], 0x0F, pal[1], pal[4], pal[5]]
+    # E0..EF is reserved for reversible visual wall filtering between ticks.
+    if np.any((grid >= 0xE0) & (grid < 0xF0)):
+        raise ValueError('map uses reserved temporary visual wall codes')
     return dict(cfg=c, d=d, lat=lat, frame=fr, F=F, R=R, selz=selz, open_f=open_f, grid=grid, W=W, H=ch,
                 off=off, crop=(r0, c0), k=k, spawns=spawns, items=items, flags=flags, hills=hills,
                 tele=tele, pillars=pillars, styles=styles, style_order=order, palette=palette, carved=carved,

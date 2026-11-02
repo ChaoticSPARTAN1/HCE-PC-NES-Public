@@ -35,14 +35,14 @@ def region_size(text):
     return size
 
 
-def pack(src, seg, prefix, first, last, out, table):
+def pack(src, seg, prefix, first, last, out, table, *, reserved=()):
     src = ROOT / src
     if not src.exists():
         return None
     text = src.read_text()
     chunks = text.split(f'.segment "{seg}"')
     head, regions = chunks[0], chunks[1:]
-    ids = [b for b in range(first, last + 1) if b not in TAKEN]
+    ids = [b for b in range(first, last + 1) if b not in TAKEN and b not in reserved]
     banks, parts, owner = [], [head], {}
     for reg in regions:
         size = region_size(reg)
@@ -67,8 +67,16 @@ def pack(src, seg, prefix, first, last, out, table):
 
 
 def main():
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output-dir', type=pathlib.Path, default=ROOT / 'build')
+    parser.add_argument('--map-visuals', action='store_true')
+    args = parser.parse_args()
+    args.output_dir.mkdir(parents=True, exist_ok=True)
     for job in JOBS:
-        pack(*job)
+        values = list(job)
+        values[5] = args.output_dir / pathlib.Path(values[5]).name
+        pack(*values, reserved=range(35, 47) if args.map_visuals else ())
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@ grenade throws with grenade_palettes), and compares against build/previews/sprit
     python -I tools/assets/check_sprites.py
 """
 import re
+import ast
 import sys
 from pathlib import Path
 
@@ -34,7 +35,17 @@ def parse_inc(text):
         m = re.match(r'^(\w+)\s*=\s*([^;]+)', line)
         if m and m.group(1) != 'SPRITE_CHR_BASE':
             expr = m.group(2).strip()
-            vals[m.group(1)] = eval(re.sub(r'[A-Z_][A-Z0-9_]*', lambda k: str(vals[k.group(0)]), expr))
+            tree = ast.parse(expr, mode='eval')
+            def number(node):
+                if isinstance(node, ast.Constant) and type(node.value) is int:
+                    return node.value
+                if isinstance(node, ast.Name) and node.id in vals:
+                    return vals[node.id]
+                if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub)):
+                    a, b = number(node.left), number(node.right)
+                    return a + b if isinstance(node.op, ast.Add) else a - b
+                raise ValueError('sprite constants accept only integers, names, + and -')
+            vals[m.group(1)] = number(tree.body)
     return vals
 
 
@@ -155,6 +166,8 @@ def main():
             return {4: inc['ACTOR_PAGE']}, (2,), None
         if label.startswith('pickup_'):
             return {3: inc['PICKUP_PAGE']}, (2, 3), None
+        if label == 'proj_fuel_rod':
+            return {5: inc['FX_PAGE']}, (1,), None  # dedicated fixed green SP1 shade
         if label.startswith('reticle_red_'):
             return {5: inc['FX_PAGE']}, (2,), None
         if label.startswith('reticle_'):
@@ -208,8 +221,10 @@ def main():
             solid, gA, gB = ent[:nsolid], ent[nsolid:nsolid+nA], ent[nsolid+nA:]
             for gname, grp in (('A', solid+gA), ('B', solid+gB)):
                 per_line = max(sum(1 for e in grp if e[0] <= y < e[0]+16) for y in range(-view_h, 0)) if grp else 0
-                if per_line > inc['FP_MAX_PER_LINE']:
+                if per_line > min(inc['FP_MAX_PER_LINE'], 6):
                     errors.append(f'{label}: {per_line} sprites on one scanline (solid + group {gname})')
+            if cells_of[label] > 32:
+                errors.append(f'{label}: gun borrows the world pickup bank')
             if (nA or nB) and not (label.startswith(('wpn_', 'wpns_')) and label.split('_')[-1] in ('fire', 'fire2')):
                 errors.append(f'{label}: only the fire frames may flicker (effect cells)')
             xs = [e[3] for e in ent]
@@ -246,6 +261,8 @@ def main():
             if xx.max()-xx.min()+1 > S['fw'] or yy.max()-yy.min()+1 > S['fh']:
                 errors.append(f'{label}: opaque extent {xx.max()-xx.min()+1}x{yy.max()-yy.min()+1} > {S["fw"]}x{S["fh"]}')
         ref = np.asarray(Image.open(PREV/f'{name}_1x.png').convert('RGB'))
+        if label.startswith('pickup_') and len(ent) > 2:
+            errors.append(f'{label}: pickup exceeds the two reserved world cells')
         if ref.shape != img.shape or (ref != img).any():
             errors.append(f'{name}: decoded CHR+metasprite differs from preview ({int((ref != img).any(-1).sum()) if ref.shape == img.shape else "shape"} px)')
         big = np.asarray(Image.open(PREV/f'{name}_4x.png').convert('RGB'))

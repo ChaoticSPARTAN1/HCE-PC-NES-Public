@@ -1,49 +1,39 @@
-# Collaborator repo .gitignore (HCE-PC-SNES-Public / HCE-PC-NES-Public).
-# Everything you generate from your own game files stays on your machine.
+# Proposed .gitignore for HaloCE-NES (the owner's working repo / backup repo).
+# Copied to the project root by scripts/02-setup-backup.ps1 -Project NES only
+# if the project has no .gitignore yet. Everything listed here stays on
+# the owner's machine and goes to the encrypted NAS backup instead
+# (scripts/05-local-backup.ps1).
 
-# Your game files, extracted data and build outputs.
+# Retail-derived data and outputs (README: "must never be published").
 /private/
 /build/
-/roms/
-/inputs/
-/captures/
-/evidence/
-/src/gen/
 /assets/gen/
+/src/gen/
 /src/ui/data06.s
 /src/ui/data07.s
-/src/ui/hud_tiles.inc
-/src/audio/ids.inc
 
-# Local toolchains and downloads.
-/tools-local/
-/downloads/
-/references/
+# Local reference inputs and outputs.
 /original/
-/decomp/
 
-# ROMs, disc images, maps, saves, binaries, archives, media.
-*.sfc
-*.smc
+# Local toolchains (cc65 source/build, Mesen 2).
+/tools-local/
+
+# Belt and braces: ROMs, images, audio, archives, binaries, build outputs.
 *.nes
 *.fds
-*.z64
-*.n64
-*.v64
-*.iso
-*.xiso
+*.unf
+*.sfc
+*.smc
 *.map
-*.xbe
 *.bin
 *.chr
+*.o
+*.obj
+*.dbg
+*.labels
 *.sav
 *.srm
 *.state
-*.o
-*.obj
-*.elf
-*.dbg
-*.labels
 *.exe
 *.dll
 *.zip
@@ -58,10 +48,56 @@
 *.ogg
 *.mp3
 *.flac
-*.brr
-*.spc
 *.dmc
 *.nsf
-*.mp4
 __pycache__/
 *.pyc
+
+# Added 2026-10-24 for the GitHub push (Halo-Audit findings):
+# F-01: Halo theme transcription (MML pitch-tracked from retail audio). Stays local.
+/tools/assets/audio_music.py
+# Local deploy receipts: SD-card paths and device details. Stay local.
+/docs/evidence/
+# Third-party reference clones (fetched, not ours to redistribute).
+/references/
+# Local deploy targets (SD-card paths), see tools/deploy.example.json.
+/tools/deploy.local.json
+# Secrets and agent state, never committed (F-08).
+.env*
+.claude/
+.codex/
+*.pem
+*.key
+*.jsonl
+id_rsa*
+.git-credentials
+auth.json
+.credentials.json
+# Session handoff notes: working state with local paths. Stay local.
+/HANDOFF-*.md
+
+# Assistant instructions, memory and local identity notes remain local at any depth.
+AGENTS.md
+CLAUDE.md
+CLAUDE-*.md
+HANDOFF*.md
+MEMORY.md
+.claude*/
+.codex*/
+*.iso
+*.xiso
+*.cab
+*.pkl
+*.npz
+*.npy
+*.pfx
+*.p12
+.netrc
+
+/tools/assets/inputs.local.json
+
+# Generated API/tile tables are recreated from supplied source files.
+/src/audio/ids.inc
+/src/ui/hud_tiles.inc
+worker-results/
+*.local.*

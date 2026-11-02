@@ -2,7 +2,7 @@
 """Regenerate every HaloCE-NES audio data file deterministically, then build the test ROM.
 
 Inputs : private/audio-src/*.wav   (made by tools/assets/extract_sounds.py, retail-derived)
-         tools/assets/audio_music.py (songs, instruments, APU sfx)
+         verified source-audio adapter (currently blocked; no custom-song fallback)
 Outputs: src/gen/audio/bank<N>.bin     8 KB audio banks (each starts with the resident block)
          src/gen/audio/audio_data.s    AUDIODATA<N> segments + audio_bank_map (AUDIOCODE)
          src/gen/audio/layout.inc      resident-table equates used by src/audio/driver.s
@@ -15,19 +15,24 @@ Usage: python tools/assets/build_audio.py [--no-rom]
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
 import wave
 from pathlib import Path
 
+import site
+sys.path.append(site.getusersitepackages())
 import numpy as np
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
-import audio_music as M  # noqa: E402
+# Source-only adapter fails clearly until verified playback is integrated.
+# There is no legacy/custom music fallback.
+import audio_recipe as M
 
 SRC = ROOT / 'private/audio-src'
 GEN = ROOT / 'src/gen/audio'
@@ -74,6 +79,19 @@ SAMPLES = [
     ('DMC_BLUE_SCORE',    'ann-blue_team_score', 0, 9, 0.05, 14, 150, 3.0, 9),
     ('DMC_RED_HAS_FLAG',  'ann-red_team_has_the_flag', 0, 9, 0.05, 14, 150, 3.0, 9),
     ('DMC_BLUE_HAS_FLAG', 'ann-blue_team_has_the_flag', 0, 9, 0.05, 14, 150, 3.0, 9),
+    ('DMC_AR_RELOAD',     'ar-reload',          0.00, 0.75, 0.08, 10, 100, 2.0, 3),
+    ('DMC_PISTOL_RELOAD', 'pistol-reload',      0.00, 0.75, 0.08, 10, 100, 2.0, 3),
+    ('DMC_SNIPER_RELOAD', 'sniper-reload',      0.00, 0.80, 0.08, 10, 100, 2.0, 3),
+    ('DMC_ROCKET_RELOAD', 'rocket-reload',      0.00, 0.80, 0.08, 10, 100, 2.0, 3),
+    ('DMC_SHOTGUN_RELOAD','shotgun-reload',     0.00, 0.50, 0.06, 10, 100, 2.0, 3),
+    ('DMC_NEEDLER_RELOAD','needler-reload',     0.00, 0.70, 0.08, 10, 100, 2.0, 3),
+    ('DMC_FLAME_RELOAD',  'flame-reload',       0.00, 0.75, 0.08, 10, 100, 2.0, 3),
+    ('DMC_CHARGE_START',  'plasma-charge-start',0.00, 0.45, 0.10, 10, 100, 2.0, 3),
+    ('DMC_CHARGE_FIRE',   'plasma-chargefire',  0.00, 0.60, 0.20, 12, 80, 2.5, 4),
+    ('DMC_PISTOL_VENT',   'plasma-pistol-vent', 0.00, 0.80, 0.20, 10, 80, 2.0, 3),
+    ('DMC_PISTOL_READY',  'plasma-pistol-ready',0.00, 0.45, 0.12, 10, 100, 2.0, 3),
+    ('DMC_RIFLE_VENT',    'plasma-rifle-vent',  0.00, 0.80, 0.25, 10, 80, 2.0, 3),
+    ('DMC_NEEDLER_EXPL',  'needler-expl',       0.00, 0.65, 0.25, 11, 60, 2.5, 5),
 ]
 
 
@@ -385,6 +403,8 @@ def main():
     assert len(env) <= 256 and len(M.INSTRUMENTS) <= 32
 
     songs = [(sid, *build_song(fn), resident) for sid, fn, resident in M.SONGS]
+    if [song[0] for song in songs] != ['SONG_MENU', 'SONG_AMBIENT', 'SONG_POSTGAME']:
+        raise ValueError('Song symbols do not match the game audio interface')
     sfx = M.sfx_list()
     assert len(sfx) <= 32
     samples, sample_info = build_samples()
@@ -544,7 +564,7 @@ def main():
     for i, n in enumerate(names):
         ids.append(f'{n} = {i}')
     ids.append(f'DMC_COUNT = {ndmc}')
-    (ROOT / 'src/audio/ids.inc').write_text('\n'.join(ids) + '\n')
+    (ROOT / 'src/audio/ids.inc').write_text('\n'.join(ids) + '\n', newline='\n')
 
     report = dict(
         resident_bytes=res_size, menu_song_bytes=len(bank0_extra.data), banks=len(banks),

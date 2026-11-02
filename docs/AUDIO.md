@@ -1,8 +1,26 @@
 # HaloCE-NES audio
 
-Music, APU sound effects and DMC (1-bit delta) samples for the NES build (MMC3, NTSC).
-Everything under `src/gen/audio/`, `private/audio-*` and the DMC sample data is derived
-from retail Halo CE files: private build only, do not publish.
+Current hardware-test candidates use the user-selected October 22 menu
+soundtrack through `--reference-menu-audio PATH`. This is an explicit exception
+for that exact earlier ROM, including its existing synthesized arrangement.
+The source ROM SHA-256 is pinned by the capture tool. Per-channel intro and
+loop timing come from its measured APU playback; no notes are transcribed or
+new melodies generated. Raw captures, packed media and ROMs stay private.
+
+`tools/test_reference_menu.py` compares the built ROM's actual APU output with
+24,000 reference frames. Actual controller flow checks cover menu navigation,
+gameplay, split screen, Zapper detection and return to the lobby. Automated
+checks do not establish human listening or physical hardware acceptance.
+
+The separate `--source-menu-audio` option preserves the original-source DMC
+streaming backend. It is not a fallback for the selected earlier soundtrack.
+Neither option authorizes generated media in source packages. Existing weapon
+APU cues retain their historical provenance limitations; original map ambience,
+clean installer navigation and source qualification remain pending.
+
+The notes below describe historical engine builds and measurements. Their
+custom tracks are not approved as new arrangements. The October 22 exception
+applies only to the exact menu soundtrack requested by the user.
 
 ## Files
 
@@ -10,20 +28,19 @@ from retail Halo CE files: private build only, do not publish.
 | --- | --- |
 | `src/audio/driver.s`, `driver.inc` | the driver (segment `AUDIOCODE`) and its API |
 | `src/audio/ids.inc` | song / sfx / sample ids (generated) |
-| `src/gen/audio/bank0.bin` .. `bank11.bin` | the 12 audio banks (8 KB each, run at $C000) |
-| `src/gen/audio/audio_data.s` | segments `AUDIODATA0`..`AUDIODATA11` + `audio_bank_map` (in `AUDIOCODE`) |
+| `src/gen/audio/bank0.bin` .. `bank13.bin` | the 14 audio banks (8 KB each, run at $C000) |
+| `src/gen/audio/audio_data.s` | segments `AUDIODATA0`..`AUDIODATA13` + `audio_bank_map` (in `AUDIOCODE`) |
 | `src/gen/audio/layout.inc` | addresses of the resident tables (included by the driver) |
 | `src/audio/test/audio_test.s` | standalone test ROM source -> `build/audio_test.nes` |
 | `tools/assets/extract_sounds.py` | decodes the needed sounds from the Xbox maps -> `private/audio-src/*.wav` |
 | `tools/assets/build_audio.py` | regenerates all of the above + builds the test ROM (deterministic) |
-| `tools/assets/audio_music.py` | songs (MML), instruments, APU sfx definitions |
-| `tools/assets/analyze_music.py` | pitch / chroma / tempo analysis used for the transcription |
+| `tools/assets/audio_recipe.py`, `derive_audio.py` | reject retired custom recipes until verified source playback is integrated |
+| `tools/assets/analyze_music.py` | historical analysis utility; not a production music derivation recipe |
 | `tools/assets/render_apu_log.py` | re-synthesises an APU register log to WAV |
 | `tools/audio_test.lua`, `tools/run_audio_test.py` | Mesen 2 headless test |
 
-Rebuild: `python -I tools/assets/extract_sounds.py` (only when sources change; reads the
-retail maps), then `python tools/assets/build_audio.py` (numpy; rebuilds data + test ROM),
-then `python tools/run_audio_test.py`.
+Rebuild is currently blocked: `build_audio.py` rejects the retired custom recipe.
+Do not use existing generated banks as evidence of an authentic clean build.
 
 ## API (contract: docs/CONTRACTS.md "Audio API")
 
@@ -39,6 +56,18 @@ All entry points are in `AUDIOCODE`; put that segment in a fixed bank.
 
 No routine range-checks its id. The three request routines only store into RAM, so they
 are safe to call from the main thread at any time (the NMI owns all APU/R6 writes).
+
+The integrated playback gate is
+`python -I tools/test_weapons.py --rom build/base-lod-fit-game/haloce_base_lod_fit.nes`.
+It checks every weapon's firing sample, charged release, plasma-rifle vent,
+plasma-pistol ready and Needler supercombine at the emulated DMC playback start.
+The actual rate/address/length register writes, selected physical ROM bank and
+all addressed sample bytes must agree. The vent-completion APU cue must acquire
+its channel. Isolated weapon shots have natural quiet intervals so the single
+DMC channel's priority rules do not suppress the next weapon's test. The same
+fixture exercises charge/tracking, heat lockout and splash damage. Its report
+lists the samples that reached playback; listening quality, mix balance and
+physical hardware acceptance still require separate testing.
 
 Songs: `SONG_MENU` 0 (main menu theme, loops), `SONG_AMBIENT` 1 (in-game ambient, loops),
 `SONG_POSTGAME` 2 (7.5 s cue, ends by itself).
@@ -163,23 +192,17 @@ APU sfx are synthesised; menu sound pitches (~G6 / C7 / G7->G6), the shield-depl
 (F5, ~5 on / 3 off frames) and shield-charge rise were measured from the CE sounds with
 `analyze_music.py`-style FFTs; the rest are designed.
 
-## Music: transcribed vs arranged
+## Source-only music policy
 
-* **Menu theme, part A (Gregorian chant, 29.75 s)** - *transcribed*: melody, rhythm and the
-  E / B drone were pitch-tracked from `sound\music\title1\in` on a 0.25 s grid (0.125 s for
-  the third phrase) and quantised: E F# G F# A G F# E | B C# D C# A C# B | B D E G A G F# E G
-  F# E F# D E. Pulse 1 sings it, pulse 2 doubles an octave lower (arrangement), triangle
-  holds the drone. Re-tracking the test ROM's output reproduces the source contour
-  (checked with the APU-log render).
-* **Menu theme, part B (main theme, 16 bars at ~128 BPM, loops)** - *arranged*: tempo and key
-  (E minor / E dorian, beat 0.48 s) were measured from `title1\loops`; the lead restates the
-  three transcribed chant phrases in that tempo; bass ostinato, chords (Em D Bm A G), pulse-2
-  arpeggios and the taiko-style noise pattern are arranged, not transcribed (the strings /
-  percussion texture of the loops could not be separated reliably).
-* **In-game ambient (48 s loop)** - *original*, built from the chant motif: very quiet
-  pulse pads, sparse low triangle notes, noise "wind" swells, in the spirit of CE
-  multiplayer (which has almost no in-game music).
-* **Postgame (7.5 s)** - *original* cadence on the chant phrase over E / C / D / E.
+The legacy custom theme, invented map ambience and postgame music are retired.
+The installer must derive Halo-specific audio from verified original game media
+and preserve source asset identity, timing and loop provenance. It must not
+substitute guessed note transcriptions, custom arrangements or cached note songs.
+Missing or unsupported source playback must stop generation with a clear error.
+
+Original menu-audio playback is not yet integrated into the clean installer.
+The generation capability remains disabled. Conversion tests and old audio-test
+results do not establish faithful original music playback in either game ROM.
 
 ## Test
 

@@ -59,6 +59,8 @@ opt_rd:
         jsr opt_var
         lda (ui_ptr),y
         ldx u4
+        cpx #3
+        beq @pistol
         cpx #2
         beq @hi
         jsr opt_shared
@@ -69,6 +71,12 @@ opt_rd:
         lsr a
         and #3
         rts
+@pistol:
+        .repeat 4
+        lsr a
+        .endrepeat
+        and #1
+        rts
 
 ; A = new value of item ui_sel
 opt_wr:
@@ -76,6 +84,8 @@ opt_wr:
         lda ui_sel
         jsr opt_var
         lda u4
+        cmp #3
+        beq @pistol
         cmp #2
         beq @hi
         jsr opt_shared
@@ -94,6 +104,17 @@ opt_wr:
         sta u5
         lda (ui_ptr),y
         and #$F3
+        ora u5
+        sta (ui_ptr),y
+        rts
+@pistol:
+        lda u5
+        .repeat 4
+        asl a
+        .endrepeat
+        sta u5
+        lda (ui_ptr),y
+        and #<~PISTOL_AUTO_BIT
         ora u5
         sta (ui_ptr),y
         rts
@@ -949,8 +970,8 @@ kb_special: .word s_k_space, s_k_del, s_k_done
 ; A normal record (kind, field, count, caption base OPT_CAP_LOCAL, label, values)
 ; + a word: caption table (one per value). (ALL WEAPONS moved to the pregame lobby.)
 OPT_CAP_LOCAL = $FF
-opt_extra_lo:   .byte 0, 0, 0, 0, 0, 0, 0, 0, <opt_rumble, 0
-opt_extra_hi:   .byte 0, 0, 0, 0, 0, 0, 0, 0, >opt_rumble, 0
+opt_extra_lo:   .byte 0, 0, 0, 0, 0, 0, 0, 0, <opt_rumble, <opt_pistol
+opt_extra_hi:   .byte 0, 0, 0, 0, 0, 0, 0, 0, >opt_rumble, >opt_pistol
 .assert OPG_CONTROLLER = 8 && OPG_ADVANCED = 9, error, "option page order"
 s_off:          .byte "OFF", 0
 
@@ -968,6 +989,18 @@ s_high:         .byte "HIGH", 0
 rumble_caps:    .word cap_rumble, cap_rumble, cap_rumble, cap_rumble
 cap_rumble:     .byte "SNES RUMBLE CONTROLLER", $0A, "(LIMITED RUN) ON THIS", $0A
                 .byte "PLAYER'S PORT THROUGH AN", $0A, "ADAPTER THAT CARRIES THE IO", $0A, "BIT. EXPERIMENTAL.", 0
+
+; ADVANCED CONTROLS: unused bit4 preserves the existing profile save format.
+opt_pistol:
+        .byte 3, PR_CONTROLS, 2, OPT_CAP_LOCAL
+        .word ol_pistol, ov_pistol, pistol_caps
+ol_pistol:      .byte "PISTOL FIRE:", 0
+ov_pistol:      .word s_semi, s_auto
+s_semi:        .byte "SEMI AUTO", 0
+s_auto:        .byte "FULL AUTO", 0
+pistol_caps:   .word cap_semi, cap_auto
+cap_semi:      .byte "ONE PISTOL SHOT FOR EACH", $0A, "TRIGGER PULL. DEFAULT.", 0
+cap_auto:      .byte "HOLD FIRE TO REPEAT PISTOL", $0A, "SHOTS AT ITS NORMAL CADENCE.", 0
 
 s_done:         .byte "DONE", 0
 s_delete:       .byte "DELETE", 0

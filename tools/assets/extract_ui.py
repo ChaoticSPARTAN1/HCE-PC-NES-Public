@@ -15,6 +15,7 @@ Provenance:
 - Tag names were found by listing ui.map (bitm/ustr/font groups).
 """
 import json
+import os
 import struct
 import sys
 from pathlib import Path
@@ -140,7 +141,7 @@ def strings(c):
     return out
 
 
-PC_GRAFIX = ROOT.parent / 'Halo64-PC-Expansion/assets/tags-pc-ui/ui/shell/bitmaps/mp_map_grafix.bitmap'
+PC_GRAFIX = Path(os.environ.get('HALO_NES_PC_UI_BITMAP') or ROOT.parent / 'Halo64-PC-Expansion/assets/tags-pc-ui/ui/shell/bitmaps/mp_map_grafix.bitmap')
 
 
 def read_hek_tag(path, kind, defs):

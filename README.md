@@ -1,7 +1,7 @@
 # HaloCE-NES
 
 > Unofficial fan project. Halo is a trademark of Microsoft. Not endorsed by or
-> affiliated with Microsoft. No game assets are included; see [NOTICES.md](NOTICES.md).
+> affiliated with Microsoft or Nintendo. No game assets are included; see [NOTICES.md](NOTICES.md).
 
 Private fan project: a Halo: Combat Evolved multiplayer demake for the NES
 (MMC3 / TKROM: 512 KB PRG, 256 KB CHR, 8 KB battery WRAM, NTSC). It targets real
@@ -10,17 +10,35 @@ cores (agg23 / Spiritualized). All assets are derived from the user's own Halo C
 map files and must never be published (`assets/gen`, `src/gen`, `private`,
 `build`).
 
-Collaborators: see [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the
-branch, pull request and review workflow.
+The blue [setup wizard](installer/README.md) validates and stages supplied Xbox
+and retail PC game files. **Clean ROM generation remains disabled** pending fresh
+audio generation, all-map navigation and full clean-build runtime qualification.
+The source includes the current MAIN and experimental TERRAIN implementations;
+existing developer ROM tests do not qualify a clean installer run.
 
-Build: `python tools/build.py` -> `build/haloce.nes` (cc65 is built locally in
-`tools-local/cc65-src`, Mesen 2 in `tools-local/mesen`).
+Developer builds require private assets regenerated from the supplied game files.
+The current MAIN entry is `python -I tools/build.py --base-lod --fit-base-lod
+--base-art-style architectural --source-menu-audio`. Native source is included in
+`variants/terrain`; use its `--terrain-game --source-menu-audio` entry after its
+source inputs have been regenerated. See [BUILDING.md](BUILDING.md).
+
+For the combined game with the reviewed Blood Gulch base art, use
+`--base-lod --fit-base-lod --base-art-style architectural`. Its original-menu
+output is `build/base-lod-architectural-v2-fit-game-source-menu/haloce_base_lod_architectural_v2_fit.nes`. Fitted directional captures
+retain complete roof silhouettes while preserving the existing metal shading,
+dark entrances, team markers, sky and terrain colours. The older `--base-lod`
+output and original grid build remain reproducible. The base-rendering path is
+currently much slower than the original grid renderer (about 4 FPS solo and
+2 FPS split in the fixed-pose emulator fixture); hardware acceptance is pending.
+
+When regenerating artwork, set `HALO_NES_PC_MAPS` to your own retail PC maps
+folder. The blue [game setup tool](installer/README.md) can validate and stage
+owned media; complete source-to-ROM integration is still pending.
 
 ## What's in the ROM
 
 - **Engine**: grid raycaster drawing a chunky 4x4-pixel framebuffer with 256
-  "combo" tiles (the technique the original `doom.nes` uses; its Ghidra
-  decompilation is in `decomp/ghidra`). Double-buffered nametables, column
+  "combo" tiles. Double-buffered nametables, column
   uploads in an extended bottom blank (MMC3 IRQ turns rendering off early),
   CHR bank switches at the HUD/view boundaries, per-16px wall palettes, black
   outline edges, wall-style patterns, adaptive ray subdivision, scope zoom.
@@ -30,13 +48,14 @@ Build: `python tools/build.py` -> `build/haloce.nes` (cc65 is built locally in
 - **All 19 multiplayer maps** (13 Xbox + 6 PC), converted from the real
   collision BSPs with real spawns, weapon/equipment spawns, flags, hills and
   teleporters. Per-map scale (wall height, run speed, radius) from cell size.
-- **Full sandbox** (weapon numbers extracted from the CE weapon/projectile/damage tags, decomp-verified hits-to-kill): Assault Rifle, Pistol (2x zoom, headshots), Sniper (2x/8x
+- **Full sandbox** (weapon numbers extracted from the CE weapon/projectile/damage tags, validated hits-to-kill): Assault Rifle, Pistol (2x zoom, headshots), Sniper (2x/8x
   zoom, headshots), Rocket Launcher, Shotgun, Plasma Pistol (overcharge,
   tracking, shield drain), Plasma Rifle (overheat), Needler (homing,
   supercombine), Flamethrower and Fuel Rod Gun (PC); frag (bounce) and plasma
   (stick) grenades; melee with assassinations; overshield, active camo, health
-  packs; CE loadout (AR 60/180 + pistol 12/48, 4 frags with up to 4 players),
-  weapon swapping, ammo pickups.
+  packs; CE loadout (AR 60/180 + pistol 12/48, 2 starting frags),
+  weapon swapping, ammo pickups. Map Default, All Map Cycle and All Weapon Sandbox
+  control weapon access; reload, battery and heat limits remain active.
 - **Shields/health** CE values: 75/75, shields recharge after 6 s; health does not.
 - **Game types**: Slayer / Team Slayer, CTF, Oddball, King of the Hill
   (Race plays as Slayer for now); score and time limits.
@@ -48,9 +67,10 @@ Build: `python tools/build.py` -> `build/haloce.nes` (cc65 is built locally in
 - **Front end**: the Xbox Halo CE menus (title, main menu, multiplayer,
   gametype list and editor, map select with CE previews, profiles, pregame
   lobby, Postgame Carnage Report), battery-saved profiles and gametypes.
-- **Audio**: Halo theme arrangement (Gregorian chant pitch-tracked from the
-  original), ambient and postgame music, all weapon / explosion / melee sounds
-  and announcer lines as DMC samples converted from the CE sounds.
+- **Audio**: original-source menu streaming and an explicit earlier-NES menu
+  playback option. The latter requires the exact locally supplied reference ROM;
+  it is not bundled or a fallback. Weapon/announcer sample handling is retained.
+  Fresh installer audio generation and map ambience remain unfinished.
 - **Sprites**: first-person weapons and Master Chief arms rendered from the CE
   first-person models (Fable-reviewed polish pass), Spartans at 4 distances in
   team colours, pickups, projectiles, explosions, CE reticles.
@@ -70,11 +90,18 @@ NES controller:
 | Select (hold) | radial quick menu (below) |
 | Select (hold) on a weapon, nothing pointed | pick it up / swap (CE) |
 | Select + A | throw grenade (current type) |
+| Hold Select, press Start | live map overview; Select or Start returns |
 | Start | pause (shows the match score) |
 
 Radial quick menu (after the HaloSNES v25 design): hold Select, point with the
 D-pad (8 directions, diagonals included), release Select to run it (or press
 B). The match keeps running; only actions possible right now are shown.
+
+The [live map overview](docs/LIVE-OVERVIEW.md) reuses the loading map. Your white
+dot has an eight-direction facing arrow. Other participants are dots, dead
+participants show Xs, and firing flashes yellow. Movement and the match continue.
+Default scoreboard names follow controller ports, even when both players use
+the same default profile; custom profile names remain available.
 
 | Direction | Action |
 | --- | --- |
@@ -103,7 +130,9 @@ detected automatically per port on the first press of A, X, L or R):
 | Start | pause |
 
 Southpaw (profile button setting) swaps A and B on the NES pad. Look sensitivity
-(profile, 1-10) scales turning speed. All Weapons (game option, on by default):
+(profile, 1-10) sets maximum turning speed. Look is sampled at 60 Hz independently
+of render rate. Default 3 ramps gently over 0.4 seconds; release or reversal resets
+the ramp. Zoom reduces the rate for fine aim. All Weapons (game option, on by default):
 every human carries every weapon the map spawns; the weapon spawns refill ammo.
 
 Rumble (experimental, off by default): the Limited Run SNES rumble controller on

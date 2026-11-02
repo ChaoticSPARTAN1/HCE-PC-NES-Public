@@ -255,7 +255,7 @@ def project(point, size, camera=(0, 0, 0), basis=None, fov=math.radians(70), hor
 
 
 def render(parts, size=(640, 480), camera=(0., 0., 0.), basis=None, fov=math.radians(70), horizontal=True,
-           ambient=.5, diffuse=.75, spec=.35, emissive_only=False):
+           ambient=.5, diffuse=.75, spec=.35, emissive_only=False, depth_test=True):
     """returns dict(rgba float HxWx4 (0-255), depth HxW, ids HxW, glow HxW)"""
     width, height = size
     basis = np.eye(3) if basis is None else basis
@@ -286,7 +286,9 @@ def render(parts, size=(640, 480), camera=(0., 0., 0.), basis=None, fov=math.rad
             shade = np.ones(len(cam))
             spc = np.zeros(len(cam))
         uv = part['uv']*mat['scale']+mat['offset']
-        attrib = np.column_stack((cam, uv, shade, spc))
+        source_rgb = part.get('source_rgb', np.ones((len(cam), 3)))
+        light_uv = part.get('light_uv', np.zeros((len(cam), 2)))
+        attrib = np.column_stack((cam, uv, shade, spc, source_rgb, light_uv))
         tex = mat['image']
         multi = mat.get('multi')
         for tri in part['tris']:
@@ -317,7 +319,9 @@ def render(parts, size=(640, 480), camera=(0., 0., 0.), basis=None, fov=math.rad
                 inv = (wts/d).sum(axis=-1)
                 depth = np.divide(1, inv, out=np.full_like(inv, np.inf), where=inv > 0)
                 z = zbuf[ymin:ymax+1, xmin:xmax+1]
-                mask = (wts.min(axis=-1) >= -1e-7) & (depth < z)
+                mask = (wts.min(axis=-1) >= -1e-7)
+                if depth_test:
+                    mask &= depth < z
                 if not mask.any():
                     continue
                 q = (wts/d)@a[:, 3:]/np.maximum(inv[..., None], 1e-12)
@@ -329,7 +333,13 @@ def render(parts, size=(640, 480), camera=(0., 0., 0.), basis=None, fov=math.rad
                     t = np.broadcast_to(np.array((140., 140., 140., 255.)), (*q.shape[:2], 4)).copy()
                 rgb = t[..., :3].copy()
                 emis = np.zeros(q.shape[:2])
-                if mat['lit']:
+                if mat.get('source_lighting'):
+                    lightmap = part.get('source_lightmap')
+                    lighting = (sample(lightmap, q[..., 7:9], clamp=True)[..., :3]/255.
+                                if lightmap is not None else q[..., 4:7])
+                    rgb *= lighting
+                    alpha = (t[..., 3] > 128).astype(np.float64) if mat['alpha_test'] else np.ones(q.shape[:2])
+                elif mat['lit']:
                     alpha = t[..., 3]/255 if mat['alpha_test'] else np.ones(q.shape[:2])
                     if multi is not None:
                         mm = sample(multi, q[..., :2])

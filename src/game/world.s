@@ -6,6 +6,7 @@
 .import gcos8, gsin8, rotate_rel, atan2, dist16
 .importzp r_dx, r_dy, r_ang, r_depth, r_lat
 .export solid_at, trace_dir, actor_rel, move_actor, rand8, los_actors
+.export objective_contact
 .exportzp t_x, t_y, mv_dx, mv_dy, rng, t_half
 
 .segment "ZEROPAGE"
@@ -47,6 +48,91 @@ solid_at:
 @open:  lda #0
 @r:     rts
 
+; Bounded objective visibility: X actor to centre of cell (A,Y). Caller
+; already checked +/-1 high-byte range. No actor slot or new RAM is used.
+; The segment crosses at most one boundary on each axis. Because the endpoint
+; is a cell centre, diagonal crossing order is exactly the order of distances
+; to the first X/Y boundaries: b/(b+128) is monotonic. Ties test both sides
+; (supercover), preventing contact through a closed corner. C clear = visible.
+; Clobbers A,Y, tmp0..6, ptr0, t_sx/t_sy; preserves X.
+.segment "BANK01"       ; only mode_tick calls this; avoid fixed-bank growth
+objective_contact:
+        sta tmp1
+        sty tmp2
+        lda a_xh,x
+        sta tmp3
+        lda a_yh,x
+        sta tmp4
+        lda tmp1
+        jsr solid_at
+        bne @no
+        lda tmp1
+        cmp tmp3
+        beq @yes             ; same column: no intermediate cell
+        lda tmp2
+        cmp tmp4
+        beq @yes             ; same row: no intermediate cell
+        lda #0
+        sta t_sx
+        sta t_sy
+        lda tmp1
+        cmp tmp3
+        bcc @xn
+        lda a_xl,x
+        eor #255
+        clc
+        adc #1
+        sta tmp5
+        lda #0
+        adc #0
+        sta t_sx             ; 256 - fractional X, including exactly 256
+        jmp @yd
+@xn:    lda a_xl,x
+        sta tmp5
+@yd:    lda tmp2
+        cmp tmp4
+        bcc @yn
+        lda a_yl,x
+        eor #255
+        clc
+        adc #1
+        sta tmp6
+        lda #0
+        adc #0
+        sta t_sy
+        jmp @order
+@yn:    lda a_yl,x
+        sta tmp6
+@order: lda t_sx
+        cmp t_sy
+        bcc @xfirst
+        bne @yfirst
+        lda tmp5
+        cmp tmp6
+        bcc @xfirst
+        bne @yfirst
+        jsr @side_x          ; exact corner touches both adjacent cells
+        bne @no
+@yfirst:
+        lda tmp3
+        ldy tmp2
+        jsr solid_at
+        bne @no
+@yes:   clc
+        rts
+@xfirst:
+        jsr @side_x
+        bne @no
+        clc
+        rts
+@no:    sec
+        rts
+@side_x:
+        lda tmp1
+        ldy tmp4
+        jmp solid_at
+
+.segment "CODE"
 ; Step from (t_x, t_y) along angle A in quarter-cell steps until a wall or A
 ; steps (max X). Returns A = distance travelled in 1/16 cells (4 per step).
 trace_dir:

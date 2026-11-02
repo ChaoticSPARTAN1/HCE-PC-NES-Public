@@ -1,0 +1,11 @@
+xboxmap.py
+  Verbatim copy of Halo64-PC-Expansion/upstream-20261016-v030/main-45a76cd/tools/n64/xboxmap.py
+  sha256 2c45a927aa5003782fbbdcd8db72e6b1c7b249c192135b3802b38f8202717def
+  License: CC0 1.0 (that repository's LICENSE.md). Copied 2026-10-22 for
+  tools/assets/extract_sounds.py; the source folder was only read.
+
+Other borrowed logic (adapted, not copied verbatim; same owner):
+  tools/assets/extract_sounds.py  Xbox IMA-ADPCM decoder + snd! permutation walk from
+                                  HaloSNES-SuperFX/tools/extract_presentation.py
+  Sound / SoundPitchRange / SoundPermutation field offsets were computed once with the CC0
+  tagdefs.py over the Invader HEK definitions (sound.json) and hard-coded in extract_sounds.py.

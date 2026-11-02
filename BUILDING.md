@@ -1,34 +1,27 @@
-# Building HaloCE-NES
+# Building H CE NES
 
-This repository holds source and tools only. All maps, sprites, UI art, text,
-audio and weapon numbers are generated from **your own legally obtained copies
-of Halo: Combat Evolved** (the Xbox maps, plus the PC maps for the six PC-only
-multiplayer maps). The generated files (`src/gen/`, `assets/gen/`,
-`src/ui/data06.s`, `src/ui/data07.s`, `src/ui/hud_tiles.inc`,
-`src/audio/ids.inc`) and `build/` are ignored and stay on your machine.
+This source-only repository includes MAIN, `variants/terrain`, and the shared
+blue [setup wizard](installer/README.md). No ROM, game audio/image/map, or
+generated table is supplied. Both named repositories use this same source tree.
 
-## You need
+Run `Start Setup.cmd` or `python -I installer/launch.py` to validate/stage supplied
+Xbox CE and retail PC CE folders or supported images. Ownership is attested;
+compatible files do not verify purchase or distribution permission. Setup does
+not download game content or execute programs from game media.
 
-- Python 3 with numpy and Pillow.
-- cc65 (ca65/ld65). The reference setup builds it from source into
-  `tools-local/cc65-src`.
-- Mesen 2 for the test harness (`tools/shoot.sh`, `tools/prof.sh`, the Lua
-  scripts).
-- Your Halo CE Xbox `maps/*.map` and PC `maps/*.map` folders.
-- Invader tag definitions (GPL-3.0), pointed to by `INVADER_DEFINITIONS`.
+Build ROMs stays disabled in GUI and CLI until fresh source-audio compilation,
+all-map navigation and complete clean-runtime checks pass. Developer ROM tests
+do not establish clean installer qualification.
 
-## Build
+With regenerated private inputs, MAIN uses `--base-lod --fit-base-lod
+--base-art-style architectural --source-menu-audio`. Native uses
+`--terrain-game --source-menu-audio` after source input preparation. A separately
+selected earlier-NES soundtrack requires a specific local reference and is not
+a clean-installer fallback. No recording or reference ROM is shipped.
 
-```sh
-python tools/build.py        # runs the generators, then assembles build/haloce.nes
-```
+Python dependencies and reviewed cc65, Mesen and Invader tools are separate.
+Input/tool hashes, bounded parsing and output checks apply. Generated files and
+build outputs stay ignored. See [NOTICES.md](NOTICES.md).
 
-Targets: a TKROM-compatible MMC3 cart or EverDrive N8, and the Analogue Pocket
-NES cores. See `docs/EVERDRIVE.md`.
-
-> TODO before inviting collaborators (maintainer):
-> `tools/assets/halo_load.py` hard-codes the map and definition folders as
-> sibling projects on the maintainer's machine (`XBOX_MAPS`, `PC_RETAIL_MAPS`,
-> `INVADER_DEFS`). Make them overridable (for example `HALOCE_XBOX_MAPS`,
-> `HALOCE_PC_MAPS`, `INVADER_DEFINITIONS`), document them here, and test the
-> steps on a clean clone.
+Installer tests: `python -m unittest discover -s installer -t . -p "test*.py"`.
+ROM runtime checks and human hardware/listening acceptance are separate gates.

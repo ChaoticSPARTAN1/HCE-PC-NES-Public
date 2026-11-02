@@ -20,7 +20,6 @@ Provenance:
 """
 import hashlib
 import json
-import shutil
 import struct
 import sys
 import wave
@@ -34,9 +33,7 @@ import xboxmap  # noqa: E402
 xboxmap.MAX_MAP_BYTES = 192 << 20
 xboxmap.MAX_MAP_FILE_BYTES = 65 << 20
 
-PROJECTS = ROOT.parent
-XBOX_MAPS = PROJECTS / 'Halo64-PC-Expansion/source/build/xbox/disc/maps'
-SNES_PRIVATE = PROJECTS / 'HaloSNES-SuperFX/private'
+from halo_load import XBOX_MAPS
 OUT = ROOT / 'private/audio-src'
 
 # Sound (164 bytes), SoundPitchRange (72), SoundPermutation (124)
@@ -69,6 +66,17 @@ SOUNDS = {
     'melee-armor': ('beavercreek', r'sound\sfx\impulse\melee\melee_armor', 0),
     'ar-melee': ('beavercreek', r'sound\sfx\weapons\weapon_anims\ar_melee', 0),
     'ar-reload': ('beavercreek', r'sound\sfx\weapons\weapon_anims\ar_reload', 0),
+    'pistol-reload': ('beavercreek', r'sound\sfx\weapons\weapon_anims\pistol_reload', 0),
+    'sniper-reload': ('beavercreek', r'sound\sfx\weapons\weapon_anims\sniper_reload_empty', 0),
+    'rocket-reload': ('beavercreek', r'sound\sfx\weapons\weapon_anims\rocket_reload_e', 0),
+    'shotgun-reload': ('beavercreek', r'sound\sfx\weapons\weapon_anims\shotgun_reload2_1', 0),
+    'needler-reload': ('beavercreek', r'sound\sfx\weapons\weapon_anims\needle_reload', 0),
+    'flame-reload': ('beavercreek', r'sound\sfx\weapons\weapon_anims\flamethrower_reload', 0),
+    'plasma-charge-start': ('beavercreek', r'sound\sfx\weapons\plasma rifle\startcharge', 0),
+    'plasma-pistol-vent': ('beavercreek', r'sound\sfx\weapons\weapon_anims\plaspistol_overheat', 0),
+    'plasma-pistol-ready': ('beavercreek', r'sound\sfx\weapons\weapon_anims\plaspistol_overheat_exit', 0),
+    'plasma-rifle-vent': ('beavercreek', r'sound\sfx\weapons\plasma rifle\overheat', 0),
+    'needler-expl': ('beavercreek', r'sound\sfx\weapons\needler\expl', 0),
     'ar-dryfire': ('beavercreek', r'sound\sfx\weapons\assault rifle\dryfire', 0),
     'shield-charge': ('beavercreek', r'sound\sfx\ui\shield_charge', 0),
     'shield-depleted': ('beavercreek', r'sound\sfx\ui\shield_depleted', 0),
@@ -78,20 +86,20 @@ SOUNDS = {
     'land': ('beavercreek', r'sound\sfx\impulse\footsteps\cyborg\cleancement\jump', 0),
 }
 
-COPIES = {  # label -> file under HaloSNES-SuperFX/private
-    'music-in': 'presentation/music-in-0.wav',
-    'music-loop-0': 'presentation/music-loop-0.wav',
-    'music-loop-1': 'presentation/music-loop-1.wav',
-    'music-loop-2': 'presentation/music-loop-2.wav',
-    'ui-nav': 'presentation/nav-0.wav',
-    'ui-confirm': 'presentation/confirm-0.wav',
-    'ui-back': 'presentation/back-0.wav',
-}
+SOUNDS.update({
+    'music-in': ('ui', r'sound\music\title1\in', 0),
+    **{f'music-loop-{i}': ('ui', r'sound\music\title1\loops', i) for i in range(3)},
+    'ui-nav': ('ui', r'sound\sfx\ui\cursor', 0),
+    'ui-confirm': ('ui', r'sound\sfx\ui\forward', 0),
+    'ui-back': ('ui', r'sound\sfx\ui\back', 0),
+})
 ANNOUNCER = ['slayer', 'team_slayer', 'double_kill', 'triple_kill', 'killtacular', 'killing_spree',
              'capture_the_flag', 'game_over', 'red_team_score', 'blue_team_score',
              'red_team_has_the_flag', 'blue_team_has_the_flag', 'red_team_flag_returned',
              'blue_team_flag_returned', 'king_of_the_hill', 'oddball', 'one_minute_to_win',
              'running_riot', 'play_ball', 'hill_controlled']
+SOUNDS.update({f'ann-{name}': ('beavercreek', 'sound\\dialog\\multiplayer1\\'+name, 0)
+               for name in ANNOUNCER})
 
 
 def sha(path):
@@ -137,7 +145,10 @@ def block(m, at, size, limit):
 
 
 def decode(m, tag, want):
-    rate = (22050, 44100)[u16(m, tag.address + SND_RATE)]
+    rate_code = u16(m, tag.address + SND_RATE)
+    if rate_code not in (0, 1):
+        raise ValueError('Unsupported source sample rate')
+    rate = (22050, 44100)[rate_code]
     channels = u16(m, tag.address + SND_CHANNELS) + 1
     fmt = u16(m, tag.address + SND_FORMAT)
     assert channels in (1, 2) and fmt in (0, 1), (tag.name, channels, fmt)
@@ -156,6 +167,8 @@ def decode(m, tag, want):
                 count, _, off, _, _ = struct.unpack('<iIIII', m.read(p + PERM_SAMPLES, 20))
                 assert 0 <= count <= 8 << 20 and 0 <= off <= off + count <= len(m.data)
                 data.extend(m.data[off:off + count])
+                if len(data) > 32 << 20:
+                    raise ValueError('Sound permutation exceeds 32 MiB')
                 i = struct.unpack('<h', m.read(p + PERM_NEXT, 2))[0]
             perms.append(data)
     data = perms[want]
@@ -187,16 +200,6 @@ def main():
                          permutation=perm, permutations=nperm, rate=rate,
                          seconds=round(len(pcm) / 2 / rate, 4), sha256=sha(dst)))
         print(f'{label:20s} {rate} Hz {len(pcm) / 2 / rate:6.3f}s ({nperm} perms)')
-    copies = dict(COPIES)
-    copies.update({f'ann-{a}': f'announcer/{a}-0.wav' for a in ANNOUNCER})
-    for label, rel in copies.items():
-        src = SNES_PRIVATE / rel
-        dst = OUT / f'{label}.wav'
-        shutil.copyfile(src, dst)
-        with wave.open(str(dst)) as w:
-            rate, n = w.getframerate(), w.getnframes()
-        rows.append(dict(label=label, source=str(src), rate=rate, seconds=round(n / rate, 4), sha256=sha(dst)))
-        print(f'{label:20s} {rate} Hz {n / rate:6.3f}s (copied)')
     (OUT / 'manifest.json').write_text(json.dumps(dict(sounds=rows), indent=1) + '\n')
 
 

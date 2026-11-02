@@ -11,6 +11,13 @@
 
 .include "driver.inc"
 .include "layout.inc"
+.ifdef REFERENCE_MENU_AUDIO
+.include "menu_stream.inc"
+.endif
+.ifdef MENU_DMC_TRANSPORT
+.include "menu_stream.inc"
+.export menu_stream_acquire, menu_stream_release
+.endif
 
 .import audio_bank_map                  ; src/gen/audio/audio_data.s (AUDIOCODE)
 
@@ -37,7 +44,7 @@ m_dur      = $070C              ; current event duration (frames)
 m_note     = $0710              ; 0 = rest, else period-table index / noise value+1
 m_inst     = $0714              ; instrument index (tables RES_INST_*)
 m_noise    = $0718              ; noise: $400E value of the current note
-; $0719-$0727 free
+; $0719-$0727 reserved for optional Zapper state (core/zapper.inc)
 m_envpos   = $0728              ; index into RES_ENV
 m_envtimer = $072C
 m_atten    = $0730
@@ -63,6 +70,7 @@ req_dmc    = $0773              ; $FF = none
 song_bank  = $0774              ; audio bank index of song streams, $FF = resident
 dmc_prio   = $0775
 song_on    = $0776              ; 0 = music_tick does nothing
+; $0778-$0779 reserved for Zapper menu/tick state.
 AUDIO_RAM_END = $0777
 
 .segment "AUDIOCODE"
@@ -71,8 +79,13 @@ silent_vol: .byte $30, $30, $80, $30
 
 ; ---------------------------------------------------------------- public API
 music_play:
+.ifdef SOURCE_MENU_AUDIO
+        .import source_menu_request
+        jmp source_menu_request  ; explicit title-only adaptation, no legacy songs
+.else
         sta req_song
         rts
+.endif
 
 dmc_play:
         sta req_dmc
@@ -98,6 +111,14 @@ sfx_play:                               ; A = id; preserves X, Y (no shared zero
         rts
 
 audio_init:
+.ifdef MENU_DMC_TRANSPORT
+        lda #0
+        sta ms_state
+        sta ms_next
+        sta ms_next+1
+        sta ms_boundary
+        sta ms_rate
+.endif
         lda AUDIO_BANK_SHADOW
         pha
         lda #$0F
@@ -148,6 +169,38 @@ audio_init:
 
 ; ---------------------------------------------------------------- per-NMI update
 audio_update:
+.ifdef REFERENCE_MENU_AUDIO
+        lda ms_state
+        cmp #3
+        bne :+
+        rts                      ; start/stop is publishing reference state
+:
+.endif
+.ifdef MENU_DMC_TRANSPORT
+        lda ms_state
+        beq @legacy
+        cmp #3                   ; main-thread start/stop is publishing state
+        beq @stream_done
+        lda req_dmc
+        cmp #$FF
+        bne @preempt
+        lda req_song
+        cmp #$FE
+        bne @preempt
+.ifdef SOURCE_MENU_AUDIO
+        jmp @legacy              ; fixed SFX tables are safe under arbitrary R6
+.else
+        lda sfx_wi
+        cmp sfx_ri
+        beq @stream_done
+.endif
+@preempt:
+        jsr menu_stream_stop     ; IRQ disabled/acked, resident R6 restored first
+        jmp @legacy
+@stream_done:
+        rts                      ; no legacy resident-table reads in arbitrary R6
+@legacy:
+.endif
         lda AUDIO_BANK_SHADOW
         sta a_shadow
         lda req_song
@@ -155,7 +208,9 @@ audio_update:
         beq @nosong
         ldx #$FE
         stx req_song
+.ifndef SOURCE_MENU_AUDIO
         jsr start_song
+.endif
 @nosong:
         ; Busy frame (3+ music channels parse events now)? Then leave sample / sfx requests
         ; queued for one more frame: bounds the worst case at the cost of 16 ms latency.
@@ -203,7 +258,13 @@ audio_update:
         bne @queue
 @qdone:
         jsr sfx_tick                    ; first: a finished sfx hands the channel back this frame
+.ifdef REFERENCE_MENU_AUDIO
+        .import reference_menu_tick
+        jsr reference_menu_tick
+.endif
+.ifndef SOURCE_MENU_AUDIO
         jsr music_tick
+.endif
         ; ---- APU register writes (pulse/triangle high byte only when it changes)
         lda o_vol+0
         sta $4000
@@ -236,12 +297,58 @@ audio_update:
         sta $400C
         lda o_lo+3
         sta $400E
+.ifdef REFERENCE_MENU_AUDIO
+        lda o_hi+3
+        cmp o_lasthi+3
+        beq :+
+        sta o_lasthi+3
+        sta $400F
+:
+.endif
         lda a_shadow                    ; restore the interrupted code's select value
         sta AUDIO_BANK_SHADOW
         sta MMC3_SELECT
+.export audio_update_return
+audio_update_return:
         rts
 
+.ifdef MENU_DMC_TRANSPORT
+; Setup runs under ms_state=3, so NMI cannot touch partially acquired state.
+; This transport takes the entire legacy music lifetime, not Zapper/music RAM.
+menu_stream_acquire:                 ; preserves X/Y
+        lda #0
+        sta song_on
+        sta sfx_wi
+        sta sfx_ri
+        sta s_prio+0
+        sta s_prio+1
+        sta s_prio+2
+        sta s_prio+3
+        lda #$30
+        sta $4000
+        sta $4004
+        sta $400C
+        sta o_vol+0
+        sta o_vol+1
+        sta o_vol+3
+        lda #$80
+        sta $4008
+        sta o_vol+2
+        lda #$FE
+        sta req_song
+        lda #$FF
+        sta req_dmc
+        rts
+menu_stream_release:
+        lda a_r6
+        jmp map_r6
+.endif
+
 ; A = audio bank index -> R6. Preserves Y.
+.ifdef REFERENCE_MENU_AUDIO
+.export map_r6
+.assert m_ptr_lo = $0700 .and m_envpos = $0728 .and song_bank = $0774, error, "Reference music RAM layout changed"
+.endif
 map_r6:
         tax
         lda audio_bank_map,x
@@ -252,6 +359,7 @@ map_r6:
         rts
 
 ; ---------------------------------------------------------------- requests
+.ifndef SOURCE_MENU_AUDIO
 start_song:                             ; A = id or $FF
         ldx #3
         cmp #$FF
@@ -299,6 +407,7 @@ start_song:                             ; A = id or $FF
         bne @ch
         rts
 
+.endif
 start_dmc:                              ; A = sample id
         tay
         lda $4015
@@ -402,6 +511,7 @@ sfx_tick:
         sta o_lasthi,x
         bne @next
 
+.ifndef SOURCE_MENU_AUDIO
 ; ---------------------------------------------------------------- music
 ; Per-channel processing is unrolled (fixed channel index, specialised per channel type).
 
@@ -705,3 +815,4 @@ read_events:
         sta a_ptr
         ldy #0
         jmp @loop
+.endif ; legacy sequencer is absent from source-menu output

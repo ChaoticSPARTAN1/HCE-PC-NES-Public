@@ -114,7 +114,7 @@ Total map data (headers + RLE grids): **29759 bytes** (+ 809 bytes of RODATA tab
 - Flattened: Pit floor with the tombstones (1-2 cell blocks) and the trench; raised side walkways become walled terraces with ramp gaps; high catwalks dropped.
 - Spawns 67 (all 67 source starts kept); items 41 from 45 netgame equipment entries + oddball spawns: AR x2, BALL x5, CAMO x2, FRAG x10, HEALTH x2, NEEDLER x3, PISTOL x2, PLASMA x5, PRIFLE x2, ROCKET x1, SHOTGUN x4, SNIPER x3.
 - CTF flags red (18, 11), blue (50, 51) (x, y); hills 14; teleporter channels none.
-- Styles: 1=A/strips, 2=A/panel, 3=B/tech. Palette sky $02, ground $08, A $27/$17, B $2A/$1A.
+- Styles: 1=A/strips, 2=A/panel, 3=B/tech. Palette sky $21, ground $00, A $10/$00, B $20/$10.
 - Connectivity repair: 12 carved cells.
 
 ### 6 CHILL OUT (`chillout`)

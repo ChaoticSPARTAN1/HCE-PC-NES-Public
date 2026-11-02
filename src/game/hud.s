@@ -10,11 +10,17 @@
 .include "../ui/hud_tiles.inc"
 .include "hudtrk.inc"
 .include "items.inc"
+.include "zapper.inc"
 
 .importzp mode
+.import rad_on
 .export hud_init, hud_update
 
 HUD_BANK = 14
+; Slow views can change most HUD fields between submissions. Bound the
+; double-nametable drain so the next frame's first view IRQ stays on time.
+; Unqueued differences remain uncached and retry on the next HUD update.
+HUD_QUEUE_MAX = 40
 
 .segment "BSS2"
 hud_line: .res 28
@@ -42,6 +48,7 @@ hud_init:
         lda #$FE
         sta hint_prev
         sta hint_prev+1
+        sta zap_hud_prev
         ; static motion tracker art in the HUD bands (rendering is off here),
         ; both nametables: single 4x4 circle at rows 24-27, split 4x1 at rows 14 / 28
         ldy #0
@@ -180,7 +187,7 @@ emit_row:
         clc
         adc #3
         adc vram_queue_len
-        cmp #VRAM_QUEUE_MAX
+        cmp #HUD_QUEUE_MAX
         bcs @done            ; full: the rest goes next frame
         ldy vram_queue_len
         lda tmp2
@@ -734,6 +741,7 @@ respawn_txt: .byte "RESPAWN IN", 0
 ; match timer, CE bottom-right style. Queued only when they change.
 band_update:
         jsr hint_update
+        jsr zap_status
         lda mode
         cmp #2
         beq @split
@@ -781,6 +789,58 @@ band_update:
         jmp queue8
 @r:     rts
 
+; Explicit optical firing readiness in unused space beside the motion tracker.
+; Cache only successful writes: a full VRAM queue must not lose a status change.
+zap_status:
+        lda zap_active
+        beq @r
+        ldx #5
+        lda a_flags
+        bpl @label
+        ldx #4
+        lda a_carry
+        bne @label
+        ldx #2
+        lda a_reload
+        bne @label
+        ldx #1
+        lda a_cool
+        ora rad_on
+        bne @label
+        lda zap_ready
+        beq @label
+        ldx #3
+        lda a_mag0
+        beq @label
+        ldx #0
+@label: txa
+        cmp zap_hud_prev
+        beq @r
+        pha
+        asl a
+        asl a
+        asl a
+        clc
+        adc #<zap_labels
+        sta ptr1
+        lda #>zap_labels
+        adc #0
+        sta ptr1+1
+        ldy #7
+@text:  lda (ptr1),y
+        sta hud_line,y
+        dey
+        bpl @text
+        lda #$23             ; row 27, column 10; clear of score and pickup hint
+        ldx #$6A
+        jsr queue8
+        pla
+        bcs @r
+        sta zap_hud_prev
+@r:     rts
+zap_labels:
+        .byte "ZAP RDY ", "ZAP WAIT", "RELOAD  ", "NO AMMO ", "CARRYING", "RESPAWN "
+
 ; A = a byte that changes when player X's band text changes
 band_key_of:
         lda a_score,x        ; changes with the scores or the timer's seconds
@@ -802,7 +862,7 @@ queue_n:
         clc
         adc #3
         adc vram_queue_len
-        cmp #VRAM_QUEUE_MAX
+        cmp #HUD_QUEUE_MAX
         pla
         bcs @r
         ldy vram_queue_len

@@ -1,0 +1,2 @@
+# Included source inventory hashes must survive checkout on every platform.
+variants/terrain/** -text

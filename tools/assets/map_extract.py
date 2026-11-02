@@ -1,12 +1,12 @@
 """Extract multiplayer layout data (collision BSP + netgame placements) from
-Halo CE Xbox caches into a small private pickle per map.
+Halo CE Xbox caches into a private, data-only JSON cache per map.
 
-Output: private/map-extract/<cache>.pkl (retail-derived; never publish).
-The pickle is a cache only: build_maps.py regenerates it when missing or when
-the source file's size/mtime changes.
+Output: private/map-extract/<cache>.json (retail-derived; never publish).
+Legacy pickle caches are ignored. Source content hashes invalidate stale data.
 """
 
-import pickle
+import json
+import hashlib
 import struct
 from pathlib import Path
 
@@ -127,16 +127,23 @@ def load(path, cache_dir):
     path = Path(path)
     cache_dir.mkdir(parents=True, exist_ok=True)
     st = path.stat()
-    key = (st.st_size, st.st_mtime_ns)
-    out = cache_dir / (path.stem + '.pkl')
-    if out.exists():
+    with path.open('rb') as source:
+        digest = hashlib.file_digest(source, 'sha256').hexdigest()
+    key = dict(size=st.st_size, sha256=digest)
+    out = cache_dir / (path.stem + '.json')
+    if out.is_symlink():
+        raise ValueError('map cache must not be a link')
+    if out.exists() and out.stat().st_size <= 64 << 20:
         try:
-            data = pickle.loads(out.read_bytes())
+            data = json.loads(out.read_text(encoding='utf-8'))
             if data.get('version') == EXTRACT_VERSION and data.get('source_key') == key:
+                for field, dtype in [('planes', np.float64), ('surfaces', np.int64), ('vertices', np.float64)]:
+                    data[field] = np.array(data[field], dtype=dtype)
                 return data
         except Exception:
             pass
     data = extract(path)
     data['source_key'] = key
-    out.write_bytes(pickle.dumps(data, protocol=4))
+    plain = {k: v.tolist() if isinstance(v, np.ndarray) else v for k, v in data.items()}
+    out.write_text(json.dumps(plain, allow_nan=False, separators=(',', ':')), encoding='utf-8')
     return data

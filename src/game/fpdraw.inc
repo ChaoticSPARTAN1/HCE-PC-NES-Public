@@ -10,6 +10,7 @@
 
 .importzp oam_ptr, oam_i, ov_cam, ov_top, ov_bot, ov_zoom, ax, ay, mpal, pk_lim
 .import fp_pg, fp_r3, fp_r3y, gsin8, rad_on, oam_lim, flk_b
+.importzp flip_count
 
 .segment "BSS2"
 fp_fa:  .res 1         ; this frame's flicker group sizes
@@ -70,7 +71,12 @@ fp_draw_s:
         bcs @go
         lda rad_on,x         ; radial quick menu open: the ring replaces the gun
         beq @go
-@no:    rts
+@no:    cpx #2
+        bcs @hidden_done
+        lda #0               ; no delayed flash after scope/radial/death hides a gun
+        sta fp_fire_pending,x
+@hidden_done:
+        rts
 @go:    jsr fp_select        ; ptr1 = metasprite, fp_pg, fp_r3
         ; bob: walking sways the gun
         ldx ov_cam
@@ -105,10 +111,11 @@ fp_draw_s:
         clc
         adc #1
 @by:    lsr a
-        clc
-        adc ov_bot
+        eor #$FF
         sec
-        sbc #1               ; anchor one line up: sprites stay off the view's last line
+        sbc #1               ; -2 - abs(bob)/2: keep the final pixel above blanking
+        clc
+        adc ov_bot           ; downward bob clipped the entire bottom sprite row
         sta ay
         lda #0
         sta ay+1
@@ -140,6 +147,40 @@ fp_draw_s:
         sec
         sbc fp_fb
         sta fp_n             ; solid entries
+.if FP_SPLIT
+        ; Each half has its own OAM allocation. Select one overflow group per
+        ; displayed frame rather than placing P1's B group in P2's page tail.
+        sta tmp4
+        beq @sgroup
+        ldy #1
+        jsr emit_n
+@sgroup:
+        lda flip_count
+        eor ov_cam
+        and #1
+        beq @sa
+        lda fp_n
+        clc
+        adc fp_fa
+        asl a
+        asl a
+        clc
+        adc #1
+        tay
+        lda fp_fb
+        jmp @semit
+@sa:    lda fp_n
+        asl a
+        asl a
+        clc
+        adc #1
+        tay
+        lda fp_fa
+@semit: sta tmp4
+        beq @sr
+        jsr emit_n
+@sr:    rts
+.else
         ora fp_fa
         beq @nb              ; (nothing before B)
         lda fp_n
@@ -194,6 +235,7 @@ fp_draw_s:
         adc fp_fb
         sta flk_b
 @r:     rts
+.endif
 
 ;First-person frame for camera actor X (this frame bank mapped): ptr1 = metasprite,
 ; fp_pg = absolute CHR page, fp_r3 = dy of its highest R3 sprite ($7F none).
@@ -202,6 +244,17 @@ fp_draw_s:
 fp_select:
         lda #$7F
         sta fp_r3
+        cpx #2
+        bcs @pending_ok
+        lda a_carry,x
+        bne @discard_pending
+        lda a_wpose,x
+        cmp #$10
+        bcc @pending_ok
+@discard_pending:
+        lda #0
+        sta fp_fire_pending,x
+@pending_ok:
         lda a_carry,x        ; carrying a flag (1 red, 2 blue) or the ball (3)
         beq @nc
         ldy #OBJ_FLAG
@@ -248,6 +301,11 @@ fp_select:
 @wpn:   jsr fp_frame         ; 0 idle, 1 fire, 2 alt
         cmp #1
         bne @f
+        cpx #2
+        bcs :+
+        lda #0
+        sta fp_fire_pending,x ; consume only when choosing a firing picture
+:
         lda a_flash,x        ; 3, 2, 1 after a shot: fire, fire2, fire
         and #1
         bne @f1
@@ -335,11 +393,27 @@ fp_frame:
         lda a_wpose,x        ; melee / grenade throw pose
         cmp #$10
         bcs @alt
-        lda a_flash,x
+        cpx #2
+        bcs @timed
+        lda fp_fire_pending,x
+        beq @timed
+        lda a_w0,x
+        clc
+        adc #1
+        cmp fp_fire_pending,x
+        bne @stale
+        lda #1
+        rts
+@stale: lda #0
+        sta fp_fire_pending,x ; a switched weapon cannot inherit another flash
+@timed: lda a_flash,x
         beq @nf
         lda #1
         rts
 @nf:    lda a_reload,x
+        bne @alt
+        lda a_wpose,x
+        and #WPOSE_VENT
         bne @alt
         lda a_cool,x
         cmp #30

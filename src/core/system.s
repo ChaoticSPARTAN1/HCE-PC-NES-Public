@@ -2,9 +2,21 @@
 ; VRAM queue and controller input. Lives in the fixed $E000 bank.
 .include "defs.inc"
 .include "engine.inc"
+.include "zapper.inc"
+.import zap_poll, zap_sample_trigger
+.ifdef SOURCE_MENU_AUDIO
+.import zap_poll_cached
+.endif
 
 .import audio_init, audio_update
+.ifdef SOURCE_MENU_AUDIO
+.include "../audio/menu_stream.inc"
+.endif
+.ifdef MENU_DMC_TRANSPORT
+.include "../audio/menu_irq.inc"
+.endif
 .import main_entry
+.import look_sample
 
 .export wait_nmi, ppu_off, ppu_on_menu, vram_queue_reset, vram_flush_now
 .export load_palette_32, clear_nametables, set_chr_bg, set_chr_sprites
@@ -39,9 +51,13 @@ pal_buffer:  .res 32
 split_pal:   .res 6    ; player 2 SP0/SP1 colours 1-3
 disp_chr:    .res 8   ; displayed CHR: font0,font1,combo0,combo1,p1w0,p1w1,p2w0,p2w1
                       ; (single view: +6 = R3 page below the switch, +7 = switch latch)
-job_chr:     .res 8   ; same, for the job being uploaded (copied on flip)
+job_chr:     .res 8   ; main-thread metadata for the frame being drawn
+job_sp:      .res 2   ; contiguous with job_chr for atomic queue publication
 disp_sp:     .res 2   ; R4,R5 actor/fx pages
-job_sp:      .res 2
+queued_chr:  .res 8   ; published metadata; owned by the queued frame
+queued_sp:   .res 2
+.assert job_sp = job_chr+8, error, "frame metadata must be contiguous"
+.assert queued_sp = queued_chr+8, error, "queued metadata must be contiguous"
 .export disp_chr, job_chr, disp_sp, job_sp
 .exportzp flip_count, front_nt, oam_page, pal_dirty
 
@@ -104,6 +120,10 @@ reset:
 @we:    sta $7FC0,x
         dex
         bpl @we
+        ldx #7               ; linker-owned scratch gap after checksum ($7FB8-$7FBF)
+@wg:    sta $7FB8,x
+        dex
+        bpl @wg
         BANK_A000 #0
         MMC3_W R_PRG_C000, #48
         lda #2
@@ -255,7 +275,12 @@ pick_oam_page:
         beq @ok
         cmp up_oam
         beq @next
-@ok:    rts
+@ok:    ; An upload may have flipped in an IRQ since the first oam_page read,
+        ; clearing up_active and making its page look free. Recheck the display
+        ; owner last. A genuinely free page cannot be published by interrupts.
+        cmp oam_page
+        beq @next
+        rts
 @next:  iny
         cpy #3
         bne @try
@@ -265,11 +290,19 @@ oam_pages: .byte $02, $03, $05
 
 ; Main thread: staging buffer X and OAM page Y are complete. Waits until the
 ; previous job has been taken by the uploader, then queues this one.
+; Freeze the graphics pages before publishing job_ready. The main thread can
+; then draw the next frame without changing a pending frame's weapon tiles.
+; Clobbers X.
 submit_frame:
 @w:     lda job_ready
         bne @w
         sty job_oam
         stx job_buf
+        ldx #9
+@meta:  lda job_chr,x
+        sta queued_chr,x
+        dex
+        bpl @meta
         lda #1
         sta job_ready
         rts
@@ -288,11 +321,16 @@ nmi:
         bne @live
         ; rendering disabled by the main thread: count, pads, audio
         inc nmi_count
+        jsr zap_poll
         jsr read_pads
         jmp @tail_audio
 @live:
         lda ppu_mode
         beq @menu
+.ifdef LIVE_OVERVIEW
+        cmp #3
+        beq @menu
+.endif
         ; ---- gameplay vblank ----
         lda vblank_done
         beq @fallback
@@ -306,7 +344,7 @@ nmi:
         bne :+
         jsr pal_sp01          ; restore player 1's weapon palette
 :       jsr pal_hud           ; top HUD rows: Halo blue in BG palette 0
-        jmp @display
+        jmp @common         ; DMA in true vblank: early blank uploads can decay OAM
 @fallback:                    ; IRQ blank did not run (first frame): do it here
         lda #0
         sta PPUMASK
@@ -326,17 +364,47 @@ nmi:
         lda #0
         sta vram_queue_len
         sta nmi_ready
-@nomq:  jsr pal_upload
+@nomq:  jsr zap_poll
+        jsr pal_upload
 @common:
-        lda #0
-        sta OAMADDR
+        ldx #0
+        lda ppu_mode
+        beq @dma
+.ifdef LIVE_OVERVIEW
+        cmp #3
+        beq @dma
+.endif
+        lda nmi_count
+        lsr a
+        bcc @dma
+        lda oam_page
+        and #3
+        tay
+        lda flk_rot,y
+        tax
+@dma:   stx OAMADDR           ; preserve the fire-only OAM priority rotation
+.ifdef SOURCE_MENU_AUDIO
+        lda ms_state
+        beq @ordinary_dma
+        jmp @display          ; restore scroll/CHR before the long aligned read
+@ordinary_dma:
+.endif
         lda oam_page
         sta OAMDMA
+.ifdef SOURCE_MENU_AUDIO
+@dma_done:
+.endif
+        lda #0
+        sta OAMADDR
 @display:
         ; scroll + control
         lda ppu_ctrl_shadow
         ldx ppu_mode
         beq @c0
+.ifdef LIVE_OVERVIEW
+        cpx #3
+        beq @c0
+.endif
         ora front_nt
 @c0:    sta PPUCTRL
         lda #0
@@ -359,14 +427,38 @@ nmi:
 @noirq:
         lda ppu_mask_shadow
         sta PPUMASK
+.ifdef SOURCE_MENU_AUDIO
+        lda ms_state
+        beq :+
+        jsr read_pads          ; DMA + aligned ports after critical PPU writes
+:
+        ; Four software pushes follow the hardware NMI frame. Preserve the
+        ; interrupted I bit: an NMI inside the DMC ISR must not re-enable it
+        ; before the pending sample IRQ has been acknowledged/rearmed.
+        tsx
+        lda $0105,x
+        and #$04
+        bne @keep_irq_mask
+.endif
         cli                  ; the frame's IRQ chain may now interrupt the rest (pads,
                              ; rumble, audio): an NMI that started late (long blank
                              ; upload, DMC pad re-read) no longer delays the view IRQ
+.ifdef SOURCE_MENU_AUDIO
+@keep_irq_mask:
+.endif
         inc nmi_count
+.ifdef SOURCE_MENU_AUDIO
+        lda ms_state
+        bne :+                 ; already sampled immediately after menu OAM DMA
+.endif
         jsr read_pads
+:       jsr look_sample
         jsr rumble_out
 @tail_audio:
-        jsr audio_update
+        lda zap_active
+        beq :+
+        jsr zap_sample_trigger
+:       jsr audio_update
         pla
         sta bank_select_shadow
         sta MMC3_SELECT
@@ -607,6 +699,14 @@ rumble_kick:
 ; 0000; an official NES pad reads 1s after its 8 bits. Read twice until two
 ; reads agree (DPCM fetches can corrupt a read).
 read_pads:
+.ifdef SOURCE_MENU_AUDIO
+        lda ms_state             ; NEVER read APU status while source DMA owns R6
+        beq :+
+        jsr read_stream_pads
+        jsr zap_poll_cached
+        jmp @ok
+:
+.endif
         lda $4015            ; no DMC sample playing: one read is exact (a read
         and #$10             ; pair costs ~10 scanlines of the NMI)
         bne :+
@@ -646,7 +746,16 @@ read_pads:
         dec rd_tmp
         bne @again
         rts                  ; still disagreeing: keep last frame's buttons
-@ok:    ldx #1
+@ok:    lda zap_device
+        beq :+
+        lda #0
+        sta nmi_tmp+1
+        sta rd_ext+1
+        sta pad_new+1
+        sta pad_xnew+1
+        sta pad_ext+1
+        sta snes_pad+1
+:       ldx #1
 @e:     lda nmi_tmp,x
         tay
         eor pad_held,x
@@ -686,8 +795,39 @@ read_pads:
         sta pad_ext,x
 @nx:    dex
         bpl @e
+.ifdef LIVE_OVERVIEW
+        jmp overview_latch
+.else
         rts
+.endif
 
+.ifdef LIVE_OVERVIEW
+.segment "BSS2"
+.export overview_request
+overview_request: .res 1     ; viewer + 1; preserves a short chord across rendering
+.segment "CODE"
+overview_latch:
+        lda ppu_mode
+        beq @r
+        cmp #3
+        bcs @r
+        ldx #1
+@port:  lda pad_new,x
+        and #BTN_START
+        beq @next
+        lda pad_held,x
+        and #BTN_SELECT|BTN_START
+        cmp #BTN_SELECT|BTN_START
+        bne @next
+        txa
+        clc
+        adc #1
+        sta overview_request
+@next:  dex
+        bpl @port
+@r:     rts
+.segment "FIXED"
+.endif
 read_once:
         lda #1
         sta JOY1
@@ -714,6 +854,90 @@ read_once:
         rol rd_ext+1
         bcc @l2
         rts
+
+.ifdef SOURCE_MENU_AUDIO
+.segment "MENUPADS"
+; Source playback: every $4016/$4017 read must be on an APU GET cycle.
+; No IRQ may insert an odd-cycle handler between OAM DMA and the final read.
+; OAM normally resumes with an opcode fetch on GET. After DMA: LDA #0 (2),
+; STA zp (3), STA JOY1 (4, release on GET), JMP (3), BIT zp (3): first LDA
+; abs's data read is GET. Writes end on GET, so a halt delayed by a write
+; retries on PUT without inverting phase. No JSR stack writes in the window.
+; Each port costs 4+2+2+6=14 cycles (force ABS ROL, not ZP). BIT zp (3) +
+; taken BCC (3) makes each pair 34, even. The untaken branch loses one cycle;
+; BIT zp (3) restores parity between loops. No taken branch may cross a page.
+; The 9 Zapper reads cost 38 cycles each (WRAM/absolute fields), all on GET.
+; Last I/O read is <1000 cycles after DMA, below rate-0 byte period 3424. If a DMC/OAM
+; end collision inverts the resumed phase, that fetch has just filled the
+; buffer and no subsequent fetch can overlap this bounded input window.
+; RMW port accumulators write on PUT then GET, also retrying a delayed halt on
+; the next PUT opcode. All subsequent absolute scratch stores end on GET.
+; Put the branch-bounded loops first in the aligned segment (no dead padding).
+stream_pad_bits:
+        bit nmi_tmp             ; balances the 3-cycle JMP from the DMA setup
+@low:   lda JOY1
+        and #3
+        cmp #1
+        rol a:nmi_tmp
+        lda JOY2
+        and #3
+        cmp #1
+        rol a:nmi_tmp+1
+        bit nmi_tmp             ; ZP, exactly 3 cycles (rd_tmp is WRAM!)
+        bcc @low
+        .assert >@low = >*, lderror, "DMA-safe low loop crosses page"
+        bit nmi_tmp             ; compensate untaken BCC: 2+3 is odd
+        ; Fall through: no alignment padding may execute between the loops.
+@high:  lda JOY1
+        and #3
+        cmp #1
+        rol a:rd_ext
+        lda JOY2
+        and #3
+        cmp #1
+        rol a:rd_ext+1
+        bit nmi_tmp
+        bcc @high
+        .assert >@high = >*, lderror, "DMA-safe high loop crosses page"
+        bit nmi_tmp             ; untaken BCC parity compensation
+        jmp stream_zap
+
+read_stream_pads:
+        php
+        sei
+        lda #1
+        sta JOY1
+        sta nmi_tmp+1
+        sta rd_ext+1
+        lda #$18
+        sta zap_scan
+        lda #0
+        sta zap_any
+        lda oam_page
+        sta OAMDMA
+        lda #0
+        sta nmi_tmp             ; 3 cycles: value shifted out in 8 reads
+        sta JOY1               ; release on GET: delayed halt retries on PUT
+        jmp stream_pad_bits     ; no JSR stack write on PUT after synchronization
+stream_zap:
+        bit nmi_tmp             ; balances JMP, no writes that can delay DMC halt
+        ldy #9                  ; even, does not change phase
+@zap:   lda JOY2
+        and #$18
+        sta rd_tmp
+        ora zap_any
+        sta zap_any
+        lda rd_tmp
+        and zap_scan
+        sta zap_scan
+        bit nmi_tmp             ; absolute Zapper/temp fields above cost 4 each
+        dey
+        bne @zap
+        .assert >@zap = >*, lderror, "DMA-safe Zapper loop crosses page"
+        plp
+        rts
+.segment "FIXED"
+.endif
 
 ; ---------------------------------------------------------------------------
 ; Framebuffer uploader. A = column budget. Uses back nametable.
@@ -744,13 +968,13 @@ upload_step:
         ora #$20
         sta up_nt_hi
         ldx #7
-@cc:    lda job_chr,x
+@cc:    lda queued_chr,x
         sta job_chr_latch,x
         dex
         bpl @cc
-        lda job_sp
+        lda queued_sp
         sta job_sp_latch
-        lda job_sp+1
+        lda queued_sp+1
         sta job_sp_latch+1
         lda #1
         sta up_active
@@ -991,6 +1215,9 @@ copy_vectors:
 ; IRQ chain. Each step: handler vector, then lines until the next IRQ.
 ; Mode 1 (single): blank 0-1 | HUD rows 2-3 | combo rows 4-23 | band rows 24-27 | blank 28-29
 ; Mode 2 (split):  font 0-1 | combo 2-13 (to line 107) | font 14-15 (+P2 weapon) | combo 16-27 | blank
+.ifdef LIVE_OVERVIEW
+.segment "CODE"
+.endif
 irq_arm_first:
         ldx ppu_mode
         lda irq_first_latch-1,x
@@ -1002,27 +1229,51 @@ irq_arm_first:
         lda irq_first_vec_hi-1,x
         sta irq_vec+1
         rts
+.ifdef LIVE_OVERVIEW
+.segment "FIXED"
+.endif
 
 ; IRQ fires in hblank at the end of scanline (latch); CHR writes land in
 ; that hblank so the change applies from the next scanline.
 irq_first_latch:  .byte 32, 16
-SPLIT_W0    = 32       ; split divider palette timing (see irq_d_font)
+.ifdef LIVE_OVERVIEW
+        .byte 40
+.endif
+SPLIT_W0    = 18       ; divider palette delay after evaluation-safe shutdown
 SPLIT_W1    = 22
 SPLIT_W2    = 76
-SPLIT_W3    = 52       ; +2: line-111 re-enable at dots ~270-301 like the band switches (was 264-295)
-PAL_WAIT    = 2        ; band switch: nops before the palette writes (start ~dot 270, in hblank)
-BAND_WAIT   = 51       ; band switch: cycles until rendering is back on (~dot 290 of the second blank line)
+SPLIT_W3    = 26       ; resume before line 111's sprite fetch
+PAL_WAIT    = 0        ; palette writes remain in the first blank line's hblank
+BAND_WAIT   = 19       ; resume before the second blank line's sprite fetch
 SPLIT_NEXT  = 18       ; lines to the second view (rendering-off lines don't clock MMC3)
 ; columns uploaded in the bottom blank: single blanks from line 225, split from 233
 irq_upload_cols:  .byte 10, 5
 irq_first_vec_lo: .byte <irq_s_combo, <irq_d_combo1
+.ifdef LIVE_OVERVIEW
+        .byte <irq_map_combo
+.endif
 irq_first_vec_hi: .byte >irq_s_combo, >irq_d_combo1
+.ifdef LIVE_OVERVIEW
+        .byte >irq_map_combo
+.endif
 
 irq:
+.ifdef MENU_DMC_TRANSPORT
+        MENU_DMC_IRQ_ROUTE @mapper
+@mapper:
+.endif
         jmp (irq_vec)
 
 .macro IRQ_ENTER
         pha
+        sta MMC3_IRQOFF
+.endmacro
+.macro IRQ_BLANK_ENTER
+        ; Hide the background but keep sprite evaluation alive until the
+        ; wider evaluation window, after secondary-OAM clear has finished.
+        pha
+        lda #$10
+        sta PPUMASK
         sta MMC3_IRQOFF
 .endmacro
 .macro IRQ_NEXT lines, vec
@@ -1055,6 +1306,28 @@ irq:
         sta MMC3_DATA
 .endmacro
 
+.ifdef LIVE_OVERVIEW
+; Live map CHR timing must keep running while bots and collision use the CPU.
+.segment "CODE"                  ; always mapped $8000 bank; $E000 is full
+irq_map_combo:
+        IRQ_ENTER
+        lda #PRG_MODE | R_BG0
+        sta MMC3_SELECT
+        lda #CHR_COMBO
+        sta MMC3_DATA
+        lda #PRG_MODE | R_BG1
+        sta MMC3_SELECT
+        lda #CHR_COMBO+2
+        sta MMC3_DATA
+        IRQ_NEXT 136, irq_map_font
+        IRQ_LEAVE
+irq_map_font:
+        IRQ_ENTER
+        BG_TO disp_chr+0, disp_chr+1
+        IRQ_LEAVE
+.segment "FIXED"
+.endif
+
 ; Busy-wait exactly n CPU cycles (n >= 2), branch-free so the timing never
 ; depends on where the code lands (a taken branch across a page costs a cycle).
 .macro DLY n
@@ -1070,6 +1343,19 @@ irq:
 .endif
 .endmacro
 
+; Compact fixed delays where A/flags are dead. Keep branches on the same page
+; so the delay remains exact; palette and CHR timing must not depend on layout.
+.macro DLY_A n
+        .local spin
+        .assert n = 60 .or n = 76, error, "unsupported accumulator delay"
+        lda #((n-3)/5)
+        sec
+spin:   sbc #1
+        bne spin
+        .assert >spin = >*, error, "delay branch crosses page"
+        DLY n-(((n-3)/5)*5+3)
+.endmacro
+
 .macro BAND_START resume, next_lines, next_vec, pal_wait, bank0, bank1, pal, spr_mask
         ; Switch between the 3D view (combo tiles, map palette 0) and a HUD band
         ; (HUD tiles, Halo HUD palette 0): rendering off for two lines, CHR bank,
@@ -1077,22 +1363,16 @@ irq:
         ; (palette writes with rendering off show as colour streaks), v set to
         ; line `resume`, rendering back on in the second line's hblank so the
         ; first band line's tiles are prefetched (cycle-timed).
-        IRQ_ENTER
+        IRQ_BLANK_ENTER
+        BG_TO bank0, bank1
         lda #0
         sta PPUMASK
-        BG_TO bank0, bank1
         .if next_lines = 0
-        lda disp_chr+7       ; single view: latch to the R3 switch, set per frame
-        sta MMC3_IRQLATCH
-        sta MMC3_IRQRELOAD
-        sta MMC3_IRQON
-        lda #<next_vec
-        sta irq_vec
-        lda #>next_vec
-        sta irq_vec+1
+        DLY 26
         .else
-        IRQ_NEXT next_lines, next_vec
+        DLY 24
         .endif
+        ; Bank setup places shutdown after secondary-OAM clear (dot 65+).
         txa
         pha
         tya
@@ -1118,8 +1398,11 @@ irq:
         sta PPUSCROLL
         lda #0
         sta PPUSCROLL
+        sta OAMADDR          ; repair the evaluation address before rendering
         lda #(((resume & $F8) << 2) & $FF)
         sta PPUADDR          ; v = the band's first line (rendering still off)
+        ; Resume before sprite fetch (dot 257), so the MMC3 sees a complete,
+        ; repeatable A12 fetch interval rather than a partial one.
         DLY BAND_WAIT
         pla
         tay
@@ -1128,6 +1411,23 @@ irq:
         lda ppu_mask_shadow
         and #spr_mask
         sta PPUMASK
+        ; Ignore palette-address clocks and the partial first sprite fetch.
+        ; Re-arm on the resume line, before its complete sprite-fetch interval.
+        DLY 60
+        .if next_lines = 0
+        lda disp_chr+7
+        sec
+        sbc #2               ; target is line 32+latch; resume is line 34
+        sta MMC3_IRQLATCH
+        sta MMC3_IRQRELOAD
+        sta MMC3_IRQON
+        lda #<next_vec
+        sta irq_vec
+        lda #>next_vec
+        sta irq_vec+1
+        .else
+        IRQ_NEXT next_lines, next_vec
+        .endif
         IRQ_LEAVE
 .endmacro
 .macro VIEW_START r, n, v
@@ -1141,9 +1441,13 @@ irq:
 .endmacro
 .macro SPR_ON n, v
         IRQ_ENTER
-        IRQ_NEXT n, v
         lda ppu_mask_shadow
         sta PPUMASK
+        ; The palette-driven IRQ can arrive near the start OR end of its line.
+        ; Reload after this line's A12 edge and before the next one's, in both
+        ; cases. Otherwise an early entry counts this line and blanks one early.
+        DLY 60
+        IRQ_NEXT n, v
         IRQ_LEAVE
 .endmacro
 
@@ -1171,23 +1475,21 @@ irq_s_r3:
         sta irq_vec+1
         IRQ_LEAVE
 irq_s_hud:
-        HUD_START 192, 3, irq_s_spr
+        HUD_START 192, 1, irq_s_spr
 irq_s_spr:
         SPR_ON 31, irq_blank
 
 ; Split view: P1 HUD row 1 | P1 view rows 2-13 | P1 band row 14 + P2 HUD row 15 |
 ; P2 view rows 16-27 | P2 band row 28 | blank
 irq_d_combo1:
-        VIEW_START 18, 92, irq_d_font
+        VIEW_START 18, 90, irq_d_font
 irq_d_font:
         ; Screen split, rendering off for lines 108-111 (P1's view ends at 107).
         ; Palette writes with rendering off show as colour streaks, so each
         ; group of three goes in one line's hblank: 108 HUD BG palette 0,
         ; 109 P2 weapon SP0, 110 P2 weapon SP1; rendering back on in 111's
         ; hblank at line 112 (cycle-timed, ~114 CPU cycles per line).
-        IRQ_ENTER
-        lda #0
-        sta PPUMASK
+        IRQ_BLANK_ENTER
         txa
         pha
         tya
@@ -1196,8 +1498,13 @@ irq_d_font:
         sta PPUADDR          ; t only
         ldx hud_pal+1
         ldy hud_pal+2
-        ; latch first: the $3Fxx address write raises A12 and reloads the counter
-        IRQ_NEXT 2, irq_d_spr1
+        DLY 4
+        lda #0
+        sta PPUMASK
+        sta OAMADDR
+        ; Keep this palette timing, but leave the counter disabled while $3Fxx
+        ; writes and the partial resume fetch can clock A12 unpredictably.
+        DLY 26              ; same cycles as the old IRQ_NEXT setup
         DLY SPLIT_W0
         lda #$01
         sta PPUADDR          ; hblank 108
@@ -1229,7 +1536,7 @@ irq_d_font:
         sta PPUADDR
         ldx split_pal+4
         ldy split_pal+5
-        DLY SPLIT_W2
+        DLY_A SPLIT_W2
         lda #$15
         sta PPUADDR          ; hblank 110
         lda split_pal+3
@@ -1254,22 +1561,29 @@ irq_d_font:
         lda ppu_mask_shadow
         and #$EF             ; sprites back two lines later (see HUD_START)
         sta PPUMASK
+        ; Re-arm on line 112 before its complete fetch interval. Arming before
+        ; the palette writes could count line 111's partial fetch and move the
+        ; entire second view one line early under a different CPU/DMC phase.
+        DLY_A 60
+        IRQ_NEXT 1, irq_d_spr1
         IRQ_LEAVE
 irq_d_spr1:
-        SPR_ON SPLIT_NEXT-2, irq_d_combo2
+        SPR_ON SPLIT_NEXT-3, irq_d_combo2
 irq_d_combo2:
-        VIEW_START 130, 94, irq_d_hud
+        VIEW_START 130, 92, irq_d_hud
 irq_d_hud:
-        HUD_START 224, 3, irq_d_spr2
+        HUD_START 224, 1, irq_d_spr2
 irq_d_spr2:
         SPR_ON 7, irq_blank
 
 ; Bottom of the picture: turn rendering off and use the extra blank lines
 ; for framebuffer uploads (ends well before the NMI at line 241).
 irq_blank:
-        IRQ_ENTER
+        IRQ_BLANK_ENTER
+        DLY 28
         lda #0
         sta PPUMASK
+        sta OAMADDR
         lda ppu_ctrl_shadow   ; mask NMI while this does the vblank VRAM work
         and #$7F
         sta PPUCTRL
@@ -1279,6 +1593,8 @@ irq_blank:
         tya
         pha
         lda nmi_tmp
+        pha
+        lda nmi_tmp+2
         pha
         ldx ppu_mode
         lda irq_upload_cols-1,x
@@ -1299,25 +1615,11 @@ irq_blank:
 @hb:    sta irq_budget
 @nohud: lda irq_budget
         jsr upload_step       ; (palettes follow in the NMI, in vblank)
-        ; flicker groups: on odd frames copy the page rotated by flk_rot so the
-        ; page's tail group B takes the first OAM slots (A drops on full lines)
-        lda #0
-        tax
-        lda nmi_count
-        lsr a
-        bcc :+
-        lda oam_page
-        and #3
-        tax
-        lda flk_rot,x
-        tax
-:       stx OAMADDR
-        lda oam_page
-        sta OAMDMA
-        lda #0
-        sta OAMADDR          ; back to 0 before rendering starts (OAM row copy quirk)
+        ; OAM DMA belongs in the NMI, after uploads, close to rendering.
         lda #1
         sta vblank_done
+        pla
+        sta nmi_tmp+2
         pla
         sta nmi_tmp
         pla
@@ -1326,8 +1628,13 @@ irq_blank:
         tax
         lda ppu_ctrl_shadow   ; NMI back on: fires now if vblank already began
         ora front_nt
+        ; Uploads and saved scratch are retired. Let a delayed NMI inherit I=0:
+        ; otherwise its RTI masks the new frame's first IRQ until this old
+        ; blanking handler finishes its own return, occasionally one line late.
+        cli
         sta PPUCTRL
         IRQ_LEAVE
+irq_blank_end:
 
 .segment "ZEROPAGE"
 irq_vec: .res 2

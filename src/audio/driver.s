@@ -257,7 +257,27 @@ audio_update:
         dec a_cnt
         bne @queue
 @qdone:
+        .ifdef SOURCE_EFFECTS_R7
+        ; Source cue bytes live in the first audio bank, read through R7.
+        ; BANK_A000 publishes $F6 before its mapper write, so restoring that
+        ; shadow is safe even when NMI interrupted a main-thread bank switch.
+        ; R6 and the hardware DMC reader are never changed here.
+        lda $F6
+        pha
+        lda #$47
+        sta AUDIO_BANK_SHADOW
+        sta MMC3_SELECT
+        lda audio_bank_map
+        sta MMC3_DATA
+        jsr sfx_tick
+        lda #$47
+        sta AUDIO_BANK_SHADOW
+        sta MMC3_SELECT
+        pla
+        sta MMC3_DATA
+        .else
         jsr sfx_tick                    ; first: a finished sfx hands the channel back this frame
+        .endif
 .ifdef REFERENCE_MENU_AUDIO
         .import reference_menu_tick
         jsr reference_menu_tick

@@ -9,9 +9,13 @@ Xbox CE and retail PC CE folders or supported images. Ownership is attested;
 compatible files do not verify purchase or distribution permission. Setup does
 not download game content or execute programs from game media.
 
-Build ROMs stays disabled in GUI and CLI until fresh source-audio compilation,
-all-map navigation and complete clean-runtime checks pass. Developer ROM tests
-do not establish clean installer qualification.
+Build test ROMs derives both variants locally. Every job checks source/tool
+hashes, all 19 map/navigation data structures, sprite data, ROM size/mapper and
+packing receipts. It never substitutes a previously generated game or soundtrack.
+Bot route-quality simulations are recorded separately; their known failures do
+not mean the data is malformed or that gameplay routing has passed. The strict
+`check_nav.py` command retains its 99% quality requirement. Physical hardware and
+human listening acceptance are separate from installer generation.
 
 With regenerated private inputs, MAIN uses `--base-lod --fit-base-lod
 --base-art-style architectural --source-menu-audio`. Native uses

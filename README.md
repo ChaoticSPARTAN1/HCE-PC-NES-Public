@@ -10,11 +10,11 @@ cores (agg23 / Spiritualized). All assets are derived from the user's own Halo C
 map files and must never be published (`assets/gen`, `src/gen`, `private`,
 `build`).
 
-The blue [setup wizard](installer/README.md) validates and stages supplied Xbox
-and retail PC game files. **Clean ROM generation remains disabled** pending fresh
-audio generation, all-map navigation and full clean-build runtime qualification.
-The source includes the current MAIN and experimental TERRAIN implementations;
-existing developer ROM tests do not qualify a clean installer run.
+The blue [setup wizard](installer/README.md) builds MAIN and experimental
+TERRAIN test ROMs from supplied Xbox and retail PC game files in a fresh local
+workspace. It checks source/tool hashes, all 19 maps' data, sprites and ROM
+packing. Bot-routing quality, further map fidelity and physical acceptance
+remain separate limitations; the build receipt reports them honestly.
 
 Developer builds require private assets regenerated from the supplied game files.
 The current MAIN entry is `python -I tools/build.py --base-lod --fit-base-lod
@@ -26,14 +26,14 @@ For the combined game with the reviewed Blood Gulch base art, use
 `--base-lod --fit-base-lod --base-art-style architectural`. Its original-menu
 output is `build/base-lod-architectural-v2-fit-game-source-menu/haloce_base_lod_architectural_v2_fit.nes`. Fitted directional captures
 retain complete roof silhouettes while preserving the existing metal shading,
-dark entrances, team markers, sky and terrain colours. The older `--base-lod`
-output and original grid build remain reproducible. The base-rendering path is
+dark entrances, team markers, sky and terrain colours. Older renderer experiments remain in source; the installer targets the complete
+architectural/source-menu build. The base-rendering path is
 currently much slower than the original grid renderer (about 4 FPS solo and
 2 FPS split in the fixed-pose emulator fixture); hardware acceptance is pending.
 
 When regenerating artwork, set `HALO_NES_PC_MAPS` to your own retail PC maps
 folder. The blue [game setup tool](installer/README.md) can validate and stage
-owned media; complete source-to-ROM integration is still pending.
+owned media and generate both test ROMs locally.
 
 ## What's in the ROM
 
@@ -70,7 +70,8 @@ owned media; complete source-to-ROM integration is still pending.
 - **Audio**: original-source menu streaming and an explicit earlier-NES menu
   playback option. The latter requires the exact locally supplied reference ROM;
   it is not bundled or a fallback. Weapon/announcer sample handling is retained.
-  Fresh installer audio generation and map ambience remain unfinished.
+  The installer regenerates source effects and menu audio. Map ambience remains unfinished;
+  concurrent pulse/noise cues have documented source-waveform approximations.
 - **Sprites**: first-person weapons and Master Chief arms rendered from the CE
   first-person models (Fable-reviewed polish pass), Spartans at 4 distances in
   team colours, pickups, projectiles, explosions, CE reticles.

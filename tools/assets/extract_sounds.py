@@ -14,9 +14,8 @@ Provenance:
 - Tag field offsets below were computed with the CC0 `tagdefs.py` over the
   Invader HEK definitions (sound.json) and are hard-coded so that no
   third-party definition files are needed at build time.
-- The title music WAVs and the multiplayer announcer WAVs were already decoded
-  by HaloSNES-SuperFX (private/presentation, private/announcer) with the same
-  decoder; they are copied (not re-decoded) and their hashes recorded.
+- Title music, UI and announcer waveforms are decoded afresh from the supplied
+  cache files in each job. Sibling-project presentation caches are not inputs.
 """
 import hashlib
 import json
@@ -87,6 +86,10 @@ SOUNDS = {
 }
 
 SOUNDS.update({
+    'shield-hit': ('beavercreek', r'sound\sfx\ui\shield_hit', 0),
+    'countdown': ('beavercreek', r'sound\sfx\ui\countdown_timer', 0),
+    'countdown-end': ('beavercreek', r'sound\sfx\ui\countdown_timer_end', 0),
+    'pistol-ready': ('beavercreek', r'sound\sfx\weapons\weapon_anims\pistol_ready', 0),
     'music-in': ('ui', r'sound\music\title1\in', 0),
     **{f'music-loop-{i}': ('ui', r'sound\music\title1\loops', i) for i in range(3)},
     'ui-nav': ('ui', r'sound\sfx\ui\cursor', 0),

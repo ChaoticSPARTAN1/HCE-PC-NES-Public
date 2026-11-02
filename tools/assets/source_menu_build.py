@@ -48,6 +48,14 @@ def prepare(build, reference_selected=None):
     eq = equates(old_layout)
     baseline = [(gen/('bank%d.bin' % i)).read_bytes() for i in range(eq['AUDIO_BANK_COUNT'])]
     existing_layout(ROOT)  # validates all legacy extents and SFX streams
+    fresh_receipt = ROOT/'build/audio_layout.json'
+    effects = json.loads(fresh_receipt.read_text()) if fresh_receipt.is_file() else {}
+    qualified = effects.get('schema') == 'halo-nes-source-effects/1' and effects.get('source_only') is True
+    if qualified:
+        if (effects['bank_set_sha256'] != sha(b''.join(baseline)) or
+            effects['layout_sha256'] != sha(old_layout.encode()) or
+            effects['ids_sha256'] != sha((ROOT/'src/audio/ids.inc').read_bytes())):
+            raise ValueError('Fresh source effects differ from generation receipt')
     def table(name, count):
         offset = eq['RES_'+name] - 0xC000
         if not 0 <= offset <= 8192-count:
@@ -61,28 +69,15 @@ def prepare(build, reference_selected=None):
     for key, data in tables.items():
         layout.append('RES_%s = $%04X' % (key, 0xC000+len(resident)))
         resident.extend(data)
-    images = [bytearray(8192) for _ in baseline]
     extents = set()
     for i in range(dcount):
         bank, start, size = tables['DMC_BANK'][i], tables['DMC_ADDR'][i]*64, tables['DMC_LEN'][i]*16+1
         if start < len(resident) or start+size > 8192:
             raise ValueError('DMC overlaps compatibility resident')
-        images[bank][start:start+size] = baseline[bank][start:start+size]
         extents.add((bank, start, size))
-    for image in images:
-        image[:len(resident)] = resident
-    ends = [len(resident)] * len(images)
-    for bank, start, size in extents:
-        ends[bank] = max(ends[bank], start+size)
-    # Fixed SFX tables permit pulse/noise feedback while R6 contains stream data.
-    fixed = ['.segment "AUDIOCODE"']
-    for key in ('SFX_CHAN', 'SFX_PRIO'):
-        layout.append('.import RES_'+key)
-        fixed += ['.export RES_'+key, 'RES_'+key+':', emit_bytes(table(key, scount))]
-    for key in ('SFX_LO', 'SFX_HI'):
-        layout.append('.import RES_'+key)
-        fixed += ['.export RES_'+key, 'RES_'+key+':', '    .byte ' + ','.join(('<' if key.endswith('LO') else '>')+'source_sfx_%d' % i for i in range(scount))]
+    # Read bounded non-musical streams from the freshly generated layout.
     slo, shi = table('SFX_LO', scount), table('SFX_HI', scount)
+    streams=[]
     for i in range(scount):
         start = (slo[i] | shi[i]<<8) - 0xC000
         end = start
@@ -95,7 +90,64 @@ def prepare(build, reference_selected=None):
             end += 4
         else:
             raise ValueError('Compatibility SFX not terminated')
-        fixed += ['source_sfx_%d:' % i, emit_bytes(baseline[0][start:end])]
+        streams.append(baseline[0][start:end])
+    if qualified:
+        # Read cues through R7 during NMI, restoring the interrupted R7 bank.
+        # R6 remains owned by the live DMC stream/sample. No extra RAM is used.
+        layout.append('SOURCE_EFFECTS_R7 = 1')
+        images=[bytearray(8192)]
+        ends=[len(resident)]
+        cue_addresses=[]
+        for data in streams:
+            cue_addresses.append(0xA000+ends[0])
+            images[0][ends[0]:ends[0]+len(data)]=data
+            ends[0]+=len(data)
+        places={}
+        for extent in sorted(extents,key=lambda e:(-e[2],e)):
+            bank,start,size=extent
+            fits=[i for i,end in enumerate(ends) if ((end+63)&~63)+size<=8192]
+            if fits:
+                bi=min(fits,key=lambda i:(8192-((ends[i]+63)&~63)-size,i))
+            else:
+                bi=len(images);images.append(bytearray(8192));ends.append(len(resident))
+            off=(ends[bi]+63)&~63
+            images[bi][off:off+size]=baseline[bank][start:start+size]
+            ends[bi]=off+size;places[extent]=(bi,off)
+        if len(images)>14:raise ValueError('Fresh source effect banks exceed reservation')
+        for i in range(dcount):
+            extent=(tables['DMC_BANK'][i],tables['DMC_ADDR'][i]*64,tables['DMC_LEN'][i]*16+1)
+            bi,off=places[extent]
+            resident[i]=bi
+            resident[dcount+i]=off//64
+        for image in images:image[:len(resident)]=resident
+        # Independently verify every API sample after relocation, including aliases.
+        for i in range(dcount):
+            old_bank,old_at,n=tables['DMC_BANK'][i],tables['DMC_ADDR'][i]*64,tables['DMC_LEN'][i]*16+1
+            bi,off=resident[i],resident[dcount+i]*64
+            if images[bi][off:off+n] != baseline[old_bank][old_at:old_at+n]:
+                raise ValueError('Source sample changed during bank relocation')
+        for address,data in zip(cue_addresses,streams):
+            if images[0][address-0xA000:address-0xA000+len(data)]!=data:
+                raise ValueError('Source cue changed during bank relocation')
+        layout[0]='AUDIO_BANK_COUNT = %d'%len(images)
+    else:
+        # Preserve the separately selected developer-reference behavior.
+        images=[bytearray(8192) for _ in baseline]
+        ends=[len(resident)]*len(images)
+        for bank,start,size in extents:
+            images[bank][start:start+size]=baseline[bank][start:start+size]
+            ends[bank]=max(ends[bank],start+size)
+        for image in images:image[:len(resident)]=resident
+    fixed = ['.segment "AUDIOCODE"']
+    for key in ('SFX_CHAN', 'SFX_PRIO'):
+        layout.append('.import RES_'+key)
+        fixed += ['.export RES_'+key, 'RES_'+key+':', emit_bytes(table(key, scount))]
+    for key in ('SFX_LO', 'SFX_HI'):
+        layout.append('.import RES_'+key)
+        fixed += ['.export RES_'+key, 'RES_'+key+':', '    .byte ' + ','.join(('<' if key.endswith('LO') else '>')+'source_sfx_%d' % i for i in range(scount))]
+    for i,data in enumerate(streams):
+        if qualified:fixed.append('source_sfx_%d = $%04X'%(i,cue_addresses[i]))
+        else:fixed += ['source_sfx_%d:' % i, emit_bytes(data)]
     (build/'layout.inc').write_text('\n'.join(layout)+'\n')
     audio = ['.segment "AUDIOCODE"', '.export audio_bank_map', 'audio_bank_map:', emit_bytes(bytes(range(48, 48+len(images))))] + fixed
     for i, image in enumerate(images):
@@ -110,7 +162,9 @@ def prepare(build, reference_selected=None):
         baseline_layout_sha256=sha(old_layout.encode()),
         preserved_payload_sha256=sha(b''.join(baseline[b][a:a+n] for b,a,n in sorted(extents))),
         preserved_dmc_entries=dcount, preserved_distinct_extents=len(extents),
-        cue_provenance='Existing APU SFX preserved verbatim, not qualified source-derived; installer blocked')
+        source_effects_qualified=qualified,
+        source_effects_receipt_sha256=sha(fresh_receipt.read_bytes()) if qualified else None,
+        cue_provenance='Fresh source waveform effects; APU envelope/period approximation' if qualified else 'Existing APU SFX preserved verbatim, not qualified source-derived; installer blocked')
     save(build/'source-menu.prepare.json', state)
     return build/'source_audio.s'
 

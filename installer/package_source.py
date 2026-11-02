@@ -37,7 +37,7 @@ def _inventory(root, exclude_included=False):
         data = path.read_bytes()
         header = '\n'.join(data.decode('utf-8', 'replace').splitlines()[:12]).lower()
         if (list(repo_audit.findings(name, data)) or '.local.' in path.name
-            or name in ('tools/assets/audio_music.py', 'src/ui/data06.s', 'src/ui/data07.s')
+            or name in ('tools/assets/audio_music.py', 'tools/assets/analyze_music.py', 'src/ui/data06.s', 'src/ui/data07.s')
             or (path.suffix.lower() not in ('.md', '.txt')
                 and 'generated' in header and 'retail-derived' in header)):
             raise media.InstallError('Source privacy/content check failed: ' + name)
@@ -79,11 +79,15 @@ def package(main, terrain, terrain_commit, output, ctx=None):
             with dest.open('xb') as stream:
                 stream.write(data)
             files.append(dict(path=relative.as_posix(), sha256=record['sha256']))
+    from .core import build_status
+    test_builds_enabled=build_status()['ready'] and build_status()['source_audio_ready']
     manifest = dict(schema='halo-nes-source-package/1', title='H CE NES',
         main_commit=_git(main, 'rev-parse', 'HEAD'), main_has_local_changes=bool(_git(main, 'status', '--porcelain')),
         terrain=dict(directory='variants/terrain', commit=terrain_commit, files=inventories['terrain']),
         files=files, includes_game_assets=False, includes_roms=False,
-        installer_build_qualification_complete=False)
+        installer_build_qualification_complete=False,
+        installer_test_builds_enabled=test_builds_enabled,release_level='test',
+        physical_hardware_accepted=False,navigation_route_quality_accepted=False)
     manifest_file = bundle / 'setup-sources.json'
     manifest_file.write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
     archive = out / 'H-CE-NES-Setup-source.zip'

@@ -90,13 +90,18 @@ class RecipeTests(unittest.TestCase):
 
     def test_rom_check_binds_mapper_length_and_exact_build_hash(self):
         with tempfile.TemporaryDirectory() as folder:
-            root=Path(folder);rom=root/'synthetic.nes'
+            base=Path(folder);root=base/'build/test';root.mkdir(parents=True);rom=root/'synthetic.nes'
             rom.write_bytes(b'NES\x1a')
             with self.assertRaises(media.InstallError):recipe.verify_rom(rom)
             data=bytearray(786448);data[:4]=b'NES\x1a';data[4:7]=bytes([32,32,0x40])
             rom.write_bytes(data);(root/'haloce.dbg').write_bytes(b'synthetic debug')
             manifest=dict(quick=False,source_menu_audio=True,reference_menu_audio=False,rom_sha256=recipe.digest(rom),debug_sha256=recipe.digest(root/'haloce.dbg'))
             rom.with_suffix('.build.json').write_text(json.dumps(manifest))
+            effects=root.parent/'audio_layout.json';effects.write_text('synthetic source effects receipt')
+            packed=dict(source_effects_qualified=True,rom_sha256=recipe.digest(rom),
+                debug_sha256=recipe.digest(root/'haloce.dbg'),source_effects_receipt_sha256=recipe.digest(effects),
+                selected=dict(source_graph_qualified=True,payload_sha256='0'*64))
+            (root/'source-menu.private.json').write_text(json.dumps(packed))
             self.assertEqual(recipe.verify_rom(rom)['mapper'],4)
             data[-1]=1;rom.write_bytes(data)
             with self.assertRaisesRegex(media.InstallError,'receipt'):recipe.verify_rom(rom)
@@ -111,6 +116,33 @@ class RecipeTests(unittest.TestCase):
                     recipe.run(root,'wait.py',[],dict(__import__('os').environ),context,root/'logs',timeout=5)
             finally:timer.cancel()
             self.assertLess(time.monotonic()-start,6)
+
+
+    def test_both_local_products_have_readback_verified_names(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);main=root/'work/main';(main/'build').mkdir(parents=True)
+            (main/'build/navigation-validation.json').write_text(json.dumps(dict(data_valid=True,route_quality_pass=False)))
+            a=root/'main-fixture.nes';a.write_bytes(b'synthetic main test product')
+            b=root/'terrain-fixture.nes';b.write_bytes(b'synthetic native test product')
+            products={name:dict(path=path,validation=dict(sha256=recipe.digest(path))) for name,path in [('main',a),('terrain',b)]}
+            result=recipe.finish_products(root/'inputs',root,dict(sources={}),main,products,{},[], 'bloodgulch',media.Context())
+            self.assertEqual(result['products']['main']['file'],'roms/HaloCE-NES-Main.nes')
+            self.assertEqual(result['products']['terrain']['file'],'roms/HaloCE-NES-Terrain-bloodgulch.nes')
+            for name,source in [('main',a),('terrain',b)]:
+                self.assertEqual(recipe.digest(root/result['products'][name]['file']),recipe.digest(source))
+            self.assertFalse(result['navigation']['route_quality_pass'])
+            self.assertEqual(result['release_level'],'test')
+
+
+    def test_native_receives_fresh_audio_and_weapon_source_facts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            main=Path(folder)/'main';terrain=Path(folder)/'terrain'
+            reports={'build/audio_layout.json':b'synthetic effect provenance','build/work/weapon_stats.json':b'synthetic weapon provenance'}
+            for name,data in reports.items():
+                source=main/name;source.parent.mkdir(parents=True,exist_ok=True);source.write_bytes(data)
+            result=recipe.share_fact_reports(main,terrain)
+            self.assertEqual({row['path'] for row in result},set(reports))
+            for name,data in reports.items():self.assertEqual((terrain/name).read_bytes(),data)
 
 
 class PackageTests(unittest.TestCase):
@@ -148,19 +180,17 @@ class ConverterTests(unittest.TestCase):
             path.write_text(json.dumps(data));before=path.read_bytes()
             with mock.patch.dict(os.environ,HALO_NES_AUDIO_SONGS=str(path)):
                 with self.assertRaisesRegex(ValueError,'missing-source-capability'):
-                    runpy.run_path(str(core.ROOT/'tools/assets/audio_recipe.py'))
+                    runpy.run_path(str(core.ROOT/'tools/assets/audio_recipe.py'))['load_songs'](path)
                 with self.assertRaisesRegex(SystemExit,'missing-source-capability'):
                     runpy.run_path(str(core.ROOT/'tools/assets/derive_audio.py'),run_name='__main__')
             self.assertEqual(path.read_bytes(),before)
 
-    def test_clean_generation_stops_before_custom_or_asset_jobs(self):
-        status=core.build_status()
-        self.assertFalse(status['ready']);self.assertFalse(status['source_audio_ready'])
-        self.assertNotIn('source-derived APU music',status['implemented'])
-        with mock.patch.object(recipe,'run') as execute:
-            with self.assertRaisesRegex(media.InstallError,'Custom audio generation is disabled'):
-                recipe.generate(Path('unused'),{},None,None)
-            execute.assert_not_called()
+    def test_clean_generation_does_not_call_the_retired_note_recipe(self):
+        import ast
+        source=(core.ROOT/'installer/recipe.py').read_text()
+        self.assertNotIn("'derive_audio.py'",source)
+        self.assertNotIn('songs.json',source)
+        self.assertNotIn('audio_music.py',recipe.MAIN_FLAGS)
 
     def test_audio_builder_has_no_legacy_recipe_import(self):
         import ast
@@ -202,7 +232,7 @@ class ConverterTests(unittest.TestCase):
 
 class CurrentInstallerTests(unittest.TestCase):
     def test_disabled_build_rejects_before_tool_media_or_output_work(self):
-        with mock.patch.object(pc_normalize,'verify_toolchain') as tool, mock.patch.object(core,'stage') as stage, mock.patch.object(recipe,'build_pair') as build:
+        with mock.patch.object(core,'build_status',return_value=dict(ready=False,source_audio_ready=False,blockers=['fixture'])), mock.patch.object(pc_normalize,'verify_toolchain') as tool, mock.patch.object(core,'stage') as stage, mock.patch.object(recipe,'build_pair') as build:
             with self.assertRaisesRegex(media.InstallError,'ROM generation is not qualified'):
                 core.build('missing-xbox','missing-pc','unused-output',True,tools='missing',definitions='missing')
             tool.assert_not_called();stage.assert_not_called();build.assert_not_called()
@@ -213,7 +243,12 @@ class CurrentInstallerTests(unittest.TestCase):
         self.assertNotIn('--reference-menu-audio',recipe.MAIN_FLAGS)
         self.assertIn('architectural-v2-fit-game-source-menu',recipe.MAIN_ROM)
         self.assertEqual(core.build_status()['source_revision'],'2026-11-feedback')
-        self.assertFalse(core.build_status()['ready'])
+        status=core.build_status()
+        self.assertTrue(status['source_audio_ready'])
+        self.assertEqual(status['release_level'],'test')
+        if (core.ROOT/'tools/prepare_terrain_game.py').is_file():
+            self.assertFalse(status['ready']);self.assertIn('package-root',' '.join(status['blockers']))
+        else:self.assertTrue(status['ready'])
 
     def test_asset_tools_do_not_inherit_provider_credentials(self):
         values={'OPENAI_API_KEY':'synthetic','ANTHROPIC_API_KEY':'synthetic',

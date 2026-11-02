@@ -1,11 +1,11 @@
 {
   "schema": "halo-nes-source-package/1",
   "title": "H CE NES",
-  "main_commit": "724bae35395bf458302e73ff2c669339de6dc235",
+  "main_commit": "c5994ab311b1b77683e5afaf262d633ed9e90a95",
   "main_has_local_changes": true,
   "terrain": {
     "directory": "variants/terrain",
-    "commit": "1f9d8a6d7ad1508e82d91d290fc6043e26c043a2",
+    "commit": "4c73d5fef882bbe956a6c49904c248371efb230b",
     "files": [
       {
         "path": ".gitignore",
@@ -17,7 +17,7 @@
       },
       {
         "path": "README.md",
-        "sha256": "7b3bed0ac7828e21736a08a9d3576b79dbc610f1a6cf7b81ac606eaa0eccd78a"
+        "sha256": "381d2164a9553f3279adc97743f89271c726d8dd68689923d7819412c29a4948"
       },
       {
         "path": "Start Setup.cmd",
@@ -45,7 +45,7 @@
       },
       {
         "path": "docs/AUDIO.md",
-        "sha256": "3d8ae9606e8339d2ceeedf13acbcaf900de0f9819da45c891c12fee892b89901"
+        "sha256": "330f8a4959182f2d91fb5843d2fe29ce616e6dec99f6427c1e561b123510f4b8"
       },
       {
         "path": "docs/CONTRACTS.md",
@@ -125,7 +125,7 @@
       },
       {
         "path": "installer/README.md",
-        "sha256": "06d23a7cd9e6f75a97dc9c734cf2d0c6f51f0a919ccbcbbe4b416a585bbeb37e"
+        "sha256": "491b0e8847a7fa09aaebf63566ac7245410dd72870153710b3e42b3538b3c4c3"
       },
       {
         "path": "installer/Start Setup.cmd",
@@ -137,11 +137,11 @@
       },
       {
         "path": "installer/__main__.py",
-        "sha256": "8469ab343599c78edaaaa0ba0370e7643118f2d80969e5266d902f00e65d9b71"
+        "sha256": "dc6ebb679a0cc93105f5a06e45c7806cc4c65c180b38b615697dd2b8d4b79cbd"
       },
       {
         "path": "installer/app.py",
-        "sha256": "b90f85026f29d2088a922da6f43e89c49af3cc58eb68b3c7c786ab9cf4704843"
+        "sha256": "2ce9648db3b1c93f3a3ff4bd7ad7f1219c99dfc3137adabb8eec856f1f3f3cf6"
       },
       {
         "path": "installer/cabinets.py",
@@ -149,11 +149,11 @@
       },
       {
         "path": "installer/core.py",
-        "sha256": "d1f69564528fcf4071b0df0fe2a738ffa3ec9fdef8de552d5f516c838e39a030"
+        "sha256": "6ddd1477ffe9cb11af33539812d77268a8996baa5de3c0a56a61d54ae7c95a11"
       },
       {
         "path": "installer/launch.py",
-        "sha256": "14645bd8f31afce2c87c33ce42789f1bb654b168fb05baed6655884eee6b0b5a"
+        "sha256": "ace44175081a39e9da4d8714d19e7b94aa5f86644697fb64dc314a802bd2a2c4"
       },
       {
         "path": "installer/media.py",
@@ -165,11 +165,11 @@
       },
       {
         "path": "installer/package_source.py",
-        "sha256": "4373f74d0656942a0d71799f4cc3004946ad5aaaa63f68b3716ec5c46d4bd4a3"
+        "sha256": "519d4767b268a9340f4f77757a67c9c536c50d318643a7b379662f6072e0d049"
       },
       {
         "path": "installer/recipe.py",
-        "sha256": "e67ea9fd9a2112fdb1be9fe8a500915756bde19b2e7a8223324f560ee3cd9c66"
+        "sha256": "922eebb14c6f6a89a9f0cb7fcd66fb002bc491bc2c1c9991d54d6efc45374034"
       },
       {
         "path": "installer/test_cabinets.py",
@@ -177,7 +177,7 @@
       },
       {
         "path": "installer/test_recipe.py",
-        "sha256": "15f9cd1f1a964b74695fa516392d2f7f2b605e59ec35613931a038cce6c0d3f6"
+        "sha256": "7251f67db9e1b9749134475fbdc1ae82d1b4852b8614b92a727e5a0a7618d88c"
       },
       {
         "path": "installer/test_setup.py",
@@ -193,7 +193,7 @@
       },
       {
         "path": "src/audio/driver.s",
-        "sha256": "9db88215b5df2e31aca045c6f8be050ad9eaa9146a3e30086ca8fa44a0cea970"
+        "sha256": "d0aed3502e037cc64a58315851caf69ed667be6d6567400ef3f73cb59a09b8d5"
       },
       {
         "path": "src/audio/menu_irq.inc",
@@ -508,12 +508,8 @@
         "sha256": "8772c851405dc2f1ef72c9735f063af82007375b4ff87bc5a47d1fb91959efa0"
       },
       {
-        "path": "tools/assets/analyze_music.py",
-        "sha256": "da8f9f881d9189caee5edbf3cd318d74b9a68dc224cb5c688fc5b1567a8c3dd5"
-      },
-      {
         "path": "tools/assets/audio_recipe.py",
-        "sha256": "0632005e6cde33fb6c8a48020be42181832a38382ecd9233b7cae86ddb01f821"
+        "sha256": "8b50b03897b83365bc17bcd28c46e25aea07b056b9a72723b6e5a52b521bc7b1"
       },
       {
         "path": "tools/assets/audit_weapons.py",
@@ -545,7 +541,7 @@
       },
       {
         "path": "tools/assets/build_audio.py",
-        "sha256": "fce2c8f51cf914091cc6d6d0eb057480d17bc90c69c61fad0c0d74cafe06d048"
+        "sha256": "b6eafef5d1303b164ce3858e38393f6fe237b0f45db8613a4049e5576aab243a"
       },
       {
         "path": "tools/assets/build_map_visuals.py",
@@ -593,7 +589,7 @@
       },
       {
         "path": "tools/assets/check_nav.py",
-        "sha256": "d62ecaad0cecf172d25a75aa68322d2ac828ae39f6df6366f8fc0bcac658d54f"
+        "sha256": "e16d3410b162ce73f2acbdee61a55e37348c3f977b41bb9cdb35c68fb35c1e67"
       },
       {
         "path": "tools/assets/check_sprites.py",
@@ -601,7 +597,7 @@
       },
       {
         "path": "tools/assets/derive_audio.py",
-        "sha256": "c4c7bd43152b8ae53b529d5eb3b12f47d4f616c9b671f320ef2e1b48079fb3e3"
+        "sha256": "ad2464b0ac52f310b19358652f99a2b40bce80ca7cf42c5f56895c3ff1b5d46a"
       },
       {
         "path": "tools/assets/ext/PROVENANCE.txt",
@@ -613,7 +609,7 @@
       },
       {
         "path": "tools/assets/extract_sounds.py",
-        "sha256": "fb2dd7c48deb29030d50f5948546e8f44e4d050e6c7723c7e3d53eec29b1c4ad"
+        "sha256": "a597213689db69118495065d700db639d80bd79f696098c06e3002597d990f84"
       },
       {
         "path": "tools/assets/extract_ui.py",
@@ -729,7 +725,7 @@
       },
       {
         "path": "tools/assets/source_menu_build.py",
-        "sha256": "e57faedf07d49f867c5f517ce36475478217edfc4c11542102c15c17da24e3e9"
+        "sha256": "0465a832589c2bc77b7b32f1e023b0c622f8a01f5b6e5594cf11530beaa3e1b5"
       },
       {
         "path": "tools/assets/source_menu_recipe.py",
@@ -757,7 +753,7 @@
       },
       {
         "path": "tools/build.py",
-        "sha256": "0b1817c67a056537d3c8ff244e5a76c4649d7f33e95a7ac6de18ecb80c325fc3"
+        "sha256": "a39da5d7ad1103a94567ad7b50aaf98b236ee24cc5fcdebd3fdfca78b86786e4"
       },
       {
         "path": "tools/build_chr.py",
@@ -965,7 +961,7 @@
       },
       {
         "path": "tools/test_menu_audio.py",
-        "sha256": "444f2547911720bdefd7c2a633052dd2cbf49b746cfcb47da68569cbbbca2f4c"
+        "sha256": "88b54616f76222823ef1461ec0ae24864c3c7a72c0bf965972610fe133b153ab"
       },
       {
         "path": "tools/test_menu_playback.lua",
@@ -994,6 +990,10 @@
       {
         "path": "tools/test_nav_regression.py",
         "sha256": "9973e655fa03100908bc1e5128af9531b1261d9d4c1bb4f53823e75d27867774"
+      },
+      {
+        "path": "tools/test_nav_validation.py",
+        "sha256": "ba09bd42258bfb63acc11d516b94b32d9840dbb0a06af8d89c15e7590b627b90"
       },
       {
         "path": "tools/test_objective_fairness.lua",
@@ -1068,12 +1068,16 @@
         "sha256": "678d79610c3375789183120b81db9be5ff1e3b53931d576e4f0ac3a782e9d93a"
       },
       {
+        "path": "tools/test_source_effects.py",
+        "sha256": "69e2137157a31a3606d636dd8b78e494572524f8cebee604282e703f5887dae3"
+      },
+      {
         "path": "tools/test_source_menu_flow.lua",
-        "sha256": "c479a55fb62b1389bf4b01f14b0876a5a90b7d198262d1f9806e300404a7779c"
+        "sha256": "fd46713258d4944561a641a1600afce1b187b9beb485b4842cf281df2a24ddfd"
       },
       {
         "path": "tools/test_source_menu_flow.py",
-        "sha256": "a76a60b3556ae6709a52118b1126aea260c782d07321fe4283f5526b665a3c35"
+        "sha256": "c3eb7a8e56e7d646521e104b03bb5bf65b53f1d44d54d79d8893039c46e50373"
       },
       {
         "path": "tools/test_split_sprites.lua",
@@ -1236,7 +1240,7 @@
     },
     {
       "path": "BUILDING.md",
-      "sha256": "164218c7c9fea0313379d34d4fa1dabb2f116bbb6fdc1b72a28f8ffce1b0e71b"
+      "sha256": "2bb854f62489b610748a49d32fedb02f6bd331c413eb87dab4646e42d62ed1e5"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -1248,7 +1252,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "900997c654654100d4df40bdf5771db003e5dff3d6e1a69774050236196f66f1"
+      "sha256": "f80075716a3813b53d71bc8484f397174bfac0750a586895f2e14363926bede6"
     },
     {
       "path": "Start Setup.cmd",
@@ -1272,7 +1276,7 @@
     },
     {
       "path": "docs/AUDIO.md",
-      "sha256": "3d8ae9606e8339d2ceeedf13acbcaf900de0f9819da45c891c12fee892b89901"
+      "sha256": "330f8a4959182f2d91fb5843d2fe29ce616e6dec99f6427c1e561b123510f4b8"
     },
     {
       "path": "docs/CONTRACTS.md",
@@ -1348,7 +1352,7 @@
     },
     {
       "path": "installer/README.md",
-      "sha256": "06d23a7cd9e6f75a97dc9c734cf2d0c6f51f0a919ccbcbbe4b416a585bbeb37e"
+      "sha256": "491b0e8847a7fa09aaebf63566ac7245410dd72870153710b3e42b3538b3c4c3"
     },
     {
       "path": "installer/Start Setup.cmd",
@@ -1360,11 +1364,11 @@
     },
     {
       "path": "installer/__main__.py",
-      "sha256": "8469ab343599c78edaaaa0ba0370e7643118f2d80969e5266d902f00e65d9b71"
+      "sha256": "dc6ebb679a0cc93105f5a06e45c7806cc4c65c180b38b615697dd2b8d4b79cbd"
     },
     {
       "path": "installer/app.py",
-      "sha256": "b90f85026f29d2088a922da6f43e89c49af3cc58eb68b3c7c786ab9cf4704843"
+      "sha256": "2ce9648db3b1c93f3a3ff4bd7ad7f1219c99dfc3137adabb8eec856f1f3f3cf6"
     },
     {
       "path": "installer/cabinets.py",
@@ -1372,11 +1376,11 @@
     },
     {
       "path": "installer/core.py",
-      "sha256": "d1f69564528fcf4071b0df0fe2a738ffa3ec9fdef8de552d5f516c838e39a030"
+      "sha256": "6ddd1477ffe9cb11af33539812d77268a8996baa5de3c0a56a61d54ae7c95a11"
     },
     {
       "path": "installer/launch.py",
-      "sha256": "14645bd8f31afce2c87c33ce42789f1bb654b168fb05baed6655884eee6b0b5a"
+      "sha256": "ace44175081a39e9da4d8714d19e7b94aa5f86644697fb64dc314a802bd2a2c4"
     },
     {
       "path": "installer/media.py",
@@ -1388,11 +1392,11 @@
     },
     {
       "path": "installer/package_source.py",
-      "sha256": "4373f74d0656942a0d71799f4cc3004946ad5aaaa63f68b3716ec5c46d4bd4a3"
+      "sha256": "519d4767b268a9340f4f77757a67c9c536c50d318643a7b379662f6072e0d049"
     },
     {
       "path": "installer/recipe.py",
-      "sha256": "e67ea9fd9a2112fdb1be9fe8a500915756bde19b2e7a8223324f560ee3cd9c66"
+      "sha256": "922eebb14c6f6a89a9f0cb7fcd66fb002bc491bc2c1c9991d54d6efc45374034"
     },
     {
       "path": "installer/test_cabinets.py",
@@ -1400,7 +1404,7 @@
     },
     {
       "path": "installer/test_recipe.py",
-      "sha256": "15f9cd1f1a964b74695fa516392d2f7f2b605e59ec35613931a038cce6c0d3f6"
+      "sha256": "7251f67db9e1b9749134475fbdc1ae82d1b4852b8614b92a727e5a0a7618d88c"
     },
     {
       "path": "installer/test_setup.py",
@@ -1416,7 +1420,7 @@
     },
     {
       "path": "src/audio/driver.s",
-      "sha256": "9db88215b5df2e31aca045c6f8be050ad9eaa9146a3e30086ca8fa44a0cea970"
+      "sha256": "d0aed3502e037cc64a58315851caf69ed667be6d6567400ef3f73cb59a09b8d5"
     },
     {
       "path": "src/audio/menu_irq.inc",
@@ -1695,12 +1699,8 @@
       "sha256": "bc2df4a527d90b0ed471f9cb9909591a9e20865ee838b518a6fb1c03d5dac2b6"
     },
     {
-      "path": "tools/assets/analyze_music.py",
-      "sha256": "bc2007f4e6e1c4ea4149f2108d2d2bc4c940041b19483ced75454cec6e27395c"
-    },
-    {
       "path": "tools/assets/audio_recipe.py",
-      "sha256": "0632005e6cde33fb6c8a48020be42181832a38382ecd9233b7cae86ddb01f821"
+      "sha256": "8b50b03897b83365bc17bcd28c46e25aea07b056b9a72723b6e5a52b521bc7b1"
     },
     {
       "path": "tools/assets/audit_weapons.py",
@@ -1728,7 +1728,7 @@
     },
     {
       "path": "tools/assets/build_audio.py",
-      "sha256": "fce2c8f51cf914091cc6d6d0eb057480d17bc90c69c61fad0c0d74cafe06d048"
+      "sha256": "b6eafef5d1303b164ce3858e38393f6fe237b0f45db8613a4049e5576aab243a"
     },
     {
       "path": "tools/assets/build_map_visuals.py",
@@ -1772,7 +1772,7 @@
     },
     {
       "path": "tools/assets/check_nav.py",
-      "sha256": "9fcd39acf0b921961f4cee195f2a76813c7df0a984137efda1d569add84077d5"
+      "sha256": "e16d3410b162ce73f2acbdee61a55e37348c3f977b41bb9cdb35c68fb35c1e67"
     },
     {
       "path": "tools/assets/check_sprites.py",
@@ -1780,7 +1780,7 @@
     },
     {
       "path": "tools/assets/derive_audio.py",
-      "sha256": "c4c7bd43152b8ae53b529d5eb3b12f47d4f616c9b671f320ef2e1b48079fb3e3"
+      "sha256": "ad2464b0ac52f310b19358652f99a2b40bce80ca7cf42c5f56895c3ff1b5d46a"
     },
     {
       "path": "tools/assets/ext/PROVENANCE.txt",
@@ -1792,7 +1792,7 @@
     },
     {
       "path": "tools/assets/extract_sounds.py",
-      "sha256": "db2acf3e2a91d988e499ee4135685b501129a5e6d7ad542a7f61856c7872327c"
+      "sha256": "a597213689db69118495065d700db639d80bd79f696098c06e3002597d990f84"
     },
     {
       "path": "tools/assets/extract_ui.py",
@@ -1908,7 +1908,7 @@
     },
     {
       "path": "tools/assets/source_menu_build.py",
-      "sha256": "e57faedf07d49f867c5f517ce36475478217edfc4c11542102c15c17da24e3e9"
+      "sha256": "0465a832589c2bc77b7b32f1e023b0c622f8a01f5b6e5594cf11530beaa3e1b5"
     },
     {
       "path": "tools/assets/source_menu_recipe.py",
@@ -1936,7 +1936,7 @@
     },
     {
       "path": "tools/build.py",
-      "sha256": "bd8e1650aa3c4aa0e42c9499a017f86d464c1edf777a9c88b3923e7036d82847"
+      "sha256": "a32e50012975e1e85c92e834731aabc25a93fec9ed0de6b60a67df38aaeb2499"
     },
     {
       "path": "tools/build_chr.py",
@@ -2184,7 +2184,7 @@
     },
     {
       "path": "tools/test_menu_audio.py",
-      "sha256": "444f2547911720bdefd7c2a633052dd2cbf49b746cfcb47da68569cbbbca2f4c"
+      "sha256": "88b54616f76222823ef1461ec0ae24864c3c7a72c0bf965972610fe133b153ab"
     },
     {
       "path": "tools/test_menu_playback.lua",
@@ -2213,6 +2213,10 @@
     {
       "path": "tools/test_nav_regression.py",
       "sha256": "a837d6b4715ff53dc9fd1f8d48ef5419b830639d56ded64a16c4d1acc18c0cad"
+    },
+    {
+      "path": "tools/test_nav_validation.py",
+      "sha256": "ba09bd42258bfb63acc11d516b94b32d9840dbb0a06af8d89c15e7590b627b90"
     },
     {
       "path": "tools/test_objective_fairness.lua",
@@ -2287,12 +2291,16 @@
       "sha256": "f259b33a5535c05023a155d45aa74590cbb36565569cf72c9ba33f48b96488a4"
     },
     {
+      "path": "tools/test_source_effects.py",
+      "sha256": "69e2137157a31a3606d636dd8b78e494572524f8cebee604282e703f5887dae3"
+    },
+    {
       "path": "tools/test_source_menu_flow.lua",
-      "sha256": "c479a55fb62b1389bf4b01f14b0876a5a90b7d198262d1f9806e300404a7779c"
+      "sha256": "fd46713258d4944561a641a1600afce1b187b9beb485b4842cf281df2a24ddfd"
     },
     {
       "path": "tools/test_source_menu_flow.py",
-      "sha256": "a76a60b3556ae6709a52118b1126aea260c782d07321fe4283f5526b665a3c35"
+      "sha256": "c3eb7a8e56e7d646521e104b03bb5bf65b53f1d44d54d79d8893039c46e50373"
     },
     {
       "path": "tools/test_split_sprites.lua",
@@ -2384,7 +2392,7 @@
     },
     {
       "path": "variants/terrain/README.md",
-      "sha256": "7b3bed0ac7828e21736a08a9d3576b79dbc610f1a6cf7b81ac606eaa0eccd78a"
+      "sha256": "381d2164a9553f3279adc97743f89271c726d8dd68689923d7819412c29a4948"
     },
     {
       "path": "variants/terrain/Start Setup.cmd",
@@ -2412,7 +2420,7 @@
     },
     {
       "path": "variants/terrain/docs/AUDIO.md",
-      "sha256": "3d8ae9606e8339d2ceeedf13acbcaf900de0f9819da45c891c12fee892b89901"
+      "sha256": "330f8a4959182f2d91fb5843d2fe29ce616e6dec99f6427c1e561b123510f4b8"
     },
     {
       "path": "variants/terrain/docs/CONTRACTS.md",
@@ -2492,7 +2500,7 @@
     },
     {
       "path": "variants/terrain/installer/README.md",
-      "sha256": "06d23a7cd9e6f75a97dc9c734cf2d0c6f51f0a919ccbcbbe4b416a585bbeb37e"
+      "sha256": "491b0e8847a7fa09aaebf63566ac7245410dd72870153710b3e42b3538b3c4c3"
     },
     {
       "path": "variants/terrain/installer/Start Setup.cmd",
@@ -2504,11 +2512,11 @@
     },
     {
       "path": "variants/terrain/installer/__main__.py",
-      "sha256": "8469ab343599c78edaaaa0ba0370e7643118f2d80969e5266d902f00e65d9b71"
+      "sha256": "dc6ebb679a0cc93105f5a06e45c7806cc4c65c180b38b615697dd2b8d4b79cbd"
     },
     {
       "path": "variants/terrain/installer/app.py",
-      "sha256": "b90f85026f29d2088a922da6f43e89c49af3cc58eb68b3c7c786ab9cf4704843"
+      "sha256": "2ce9648db3b1c93f3a3ff4bd7ad7f1219c99dfc3137adabb8eec856f1f3f3cf6"
     },
     {
       "path": "variants/terrain/installer/cabinets.py",
@@ -2516,11 +2524,11 @@
     },
     {
       "path": "variants/terrain/installer/core.py",
-      "sha256": "d1f69564528fcf4071b0df0fe2a738ffa3ec9fdef8de552d5f516c838e39a030"
+      "sha256": "6ddd1477ffe9cb11af33539812d77268a8996baa5de3c0a56a61d54ae7c95a11"
     },
     {
       "path": "variants/terrain/installer/launch.py",
-      "sha256": "14645bd8f31afce2c87c33ce42789f1bb654b168fb05baed6655884eee6b0b5a"
+      "sha256": "ace44175081a39e9da4d8714d19e7b94aa5f86644697fb64dc314a802bd2a2c4"
     },
     {
       "path": "variants/terrain/installer/media.py",
@@ -2532,11 +2540,11 @@
     },
     {
       "path": "variants/terrain/installer/package_source.py",
-      "sha256": "4373f74d0656942a0d71799f4cc3004946ad5aaaa63f68b3716ec5c46d4bd4a3"
+      "sha256": "519d4767b268a9340f4f77757a67c9c536c50d318643a7b379662f6072e0d049"
     },
     {
       "path": "variants/terrain/installer/recipe.py",
-      "sha256": "e67ea9fd9a2112fdb1be9fe8a500915756bde19b2e7a8223324f560ee3cd9c66"
+      "sha256": "922eebb14c6f6a89a9f0cb7fcd66fb002bc491bc2c1c9991d54d6efc45374034"
     },
     {
       "path": "variants/terrain/installer/test_cabinets.py",
@@ -2544,7 +2552,7 @@
     },
     {
       "path": "variants/terrain/installer/test_recipe.py",
-      "sha256": "15f9cd1f1a964b74695fa516392d2f7f2b605e59ec35613931a038cce6c0d3f6"
+      "sha256": "7251f67db9e1b9749134475fbdc1ae82d1b4852b8614b92a727e5a0a7618d88c"
     },
     {
       "path": "variants/terrain/installer/test_setup.py",
@@ -2560,7 +2568,7 @@
     },
     {
       "path": "variants/terrain/src/audio/driver.s",
-      "sha256": "9db88215b5df2e31aca045c6f8be050ad9eaa9146a3e30086ca8fa44a0cea970"
+      "sha256": "d0aed3502e037cc64a58315851caf69ed667be6d6567400ef3f73cb59a09b8d5"
     },
     {
       "path": "variants/terrain/src/audio/menu_irq.inc",
@@ -2875,12 +2883,8 @@
       "sha256": "8772c851405dc2f1ef72c9735f063af82007375b4ff87bc5a47d1fb91959efa0"
     },
     {
-      "path": "variants/terrain/tools/assets/analyze_music.py",
-      "sha256": "da8f9f881d9189caee5edbf3cd318d74b9a68dc224cb5c688fc5b1567a8c3dd5"
-    },
-    {
       "path": "variants/terrain/tools/assets/audio_recipe.py",
-      "sha256": "0632005e6cde33fb6c8a48020be42181832a38382ecd9233b7cae86ddb01f821"
+      "sha256": "8b50b03897b83365bc17bcd28c46e25aea07b056b9a72723b6e5a52b521bc7b1"
     },
     {
       "path": "variants/terrain/tools/assets/audit_weapons.py",
@@ -2912,7 +2916,7 @@
     },
     {
       "path": "variants/terrain/tools/assets/build_audio.py",
-      "sha256": "fce2c8f51cf914091cc6d6d0eb057480d17bc90c69c61fad0c0d74cafe06d048"
+      "sha256": "b6eafef5d1303b164ce3858e38393f6fe237b0f45db8613a4049e5576aab243a"
     },
     {
       "path": "variants/terrain/tools/assets/build_map_visuals.py",
@@ -2960,7 +2964,7 @@
     },
     {
       "path": "variants/terrain/tools/assets/check_nav.py",
-      "sha256": "d62ecaad0cecf172d25a75aa68322d2ac828ae39f6df6366f8fc0bcac658d54f"
+      "sha256": "e16d3410b162ce73f2acbdee61a55e37348c3f977b41bb9cdb35c68fb35c1e67"
     },
     {
       "path": "variants/terrain/tools/assets/check_sprites.py",
@@ -2968,7 +2972,7 @@
     },
     {
       "path": "variants/terrain/tools/assets/derive_audio.py",
-      "sha256": "c4c7bd43152b8ae53b529d5eb3b12f47d4f616c9b671f320ef2e1b48079fb3e3"
+      "sha256": "ad2464b0ac52f310b19358652f99a2b40bce80ca7cf42c5f56895c3ff1b5d46a"
     },
     {
       "path": "variants/terrain/tools/assets/ext/PROVENANCE.txt",
@@ -2980,7 +2984,7 @@
     },
     {
       "path": "variants/terrain/tools/assets/extract_sounds.py",
-      "sha256": "fb2dd7c48deb29030d50f5948546e8f44e4d050e6c7723c7e3d53eec29b1c4ad"
+      "sha256": "a597213689db69118495065d700db639d80bd79f696098c06e3002597d990f84"
     },
     {
       "path": "variants/terrain/tools/assets/extract_ui.py",
@@ -3096,7 +3100,7 @@
     },
     {
       "path": "variants/terrain/tools/assets/source_menu_build.py",
-      "sha256": "e57faedf07d49f867c5f517ce36475478217edfc4c11542102c15c17da24e3e9"
+      "sha256": "0465a832589c2bc77b7b32f1e023b0c622f8a01f5b6e5594cf11530beaa3e1b5"
     },
     {
       "path": "variants/terrain/tools/assets/source_menu_recipe.py",
@@ -3124,7 +3128,7 @@
     },
     {
       "path": "variants/terrain/tools/build.py",
-      "sha256": "0b1817c67a056537d3c8ff244e5a76c4649d7f33e95a7ac6de18ecb80c325fc3"
+      "sha256": "a39da5d7ad1103a94567ad7b50aaf98b236ee24cc5fcdebd3fdfca78b86786e4"
     },
     {
       "path": "variants/terrain/tools/build_chr.py",
@@ -3332,7 +3336,7 @@
     },
     {
       "path": "variants/terrain/tools/test_menu_audio.py",
-      "sha256": "444f2547911720bdefd7c2a633052dd2cbf49b746cfcb47da68569cbbbca2f4c"
+      "sha256": "88b54616f76222823ef1461ec0ae24864c3c7a72c0bf965972610fe133b153ab"
     },
     {
       "path": "variants/terrain/tools/test_menu_playback.lua",
@@ -3361,6 +3365,10 @@
     {
       "path": "variants/terrain/tools/test_nav_regression.py",
       "sha256": "9973e655fa03100908bc1e5128af9531b1261d9d4c1bb4f53823e75d27867774"
+    },
+    {
+      "path": "variants/terrain/tools/test_nav_validation.py",
+      "sha256": "ba09bd42258bfb63acc11d516b94b32d9840dbb0a06af8d89c15e7590b627b90"
     },
     {
       "path": "variants/terrain/tools/test_objective_fairness.lua",
@@ -3435,12 +3443,16 @@
       "sha256": "678d79610c3375789183120b81db9be5ff1e3b53931d576e4f0ac3a782e9d93a"
     },
     {
+      "path": "variants/terrain/tools/test_source_effects.py",
+      "sha256": "69e2137157a31a3606d636dd8b78e494572524f8cebee604282e703f5887dae3"
+    },
+    {
       "path": "variants/terrain/tools/test_source_menu_flow.lua",
-      "sha256": "c479a55fb62b1389bf4b01f14b0876a5a90b7d198262d1f9806e300404a7779c"
+      "sha256": "fd46713258d4944561a641a1600afce1b187b9beb485b4842cf281df2a24ddfd"
     },
     {
       "path": "variants/terrain/tools/test_source_menu_flow.py",
-      "sha256": "a76a60b3556ae6709a52118b1126aea260c782d07321fe4283f5526b665a3c35"
+      "sha256": "c3eb7a8e56e7d646521e104b03bb5bf65b53f1d44d54d79d8893039c46e50373"
     },
     {
       "path": "variants/terrain/tools/test_split_sprites.lua",
@@ -3581,5 +3593,9 @@
   ],
   "includes_game_assets": false,
   "includes_roms": false,
-  "installer_build_qualification_complete": false
+  "installer_build_qualification_complete": false,
+  "installer_test_builds_enabled": true,
+  "release_level": "test",
+  "physical_hardware_accepted": false,
+  "navigation_route_quality_accepted": false
 }

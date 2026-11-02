@@ -7,7 +7,7 @@ from tkinter import filedialog, ttk
 from . import core, media, theme
 
 VARIANTS = {'Both ROMs': 'both', 'Main ROM': 'main', 'Terrain ROM': 'terrain'}
-TERRAIN_MAPS = {'Blood Gulch': 'bloodgulch', 'Sidewinder': 'sidewinder', 'Timberland': 'timberland'}
+TERRAIN_MAPS = {'Blood Gulch': 'bloodgulch'}
 
 
 def launch():
@@ -139,8 +139,8 @@ def launch():
         log.see('end')
         log.configure(state='disabled')
 
-    append_log('Validate and stage are ready. ROM generation awaits source audio, navigation and clean-build checks.' if not build_info['ready']
-               else 'Ready to generate new ROMs from your supplied game files.')
+    append_log(' '.join(build_info['blockers']) if not build_info['ready']
+               else 'Ready to build test ROMs from your game files. Bot routing and hardware acceptance remain under test.')
 
     def update_selection(*_):
         include_terrain = VARIANTS[variant.get()] != 'main'
@@ -197,7 +197,9 @@ def launch():
                     report = core.build(values['xbox'], values['pc'], values['out'], attest, ctx,
                         tools=values['tools'], definitions=values['definitions'], cc65=values['cc65'],
                         terrain_source=values['terrain_source'], variant=selected_variant, terrain_map=selected_map)
-                    message = 'Created ' + ', '.join(report['products']) + ' ROMs. Output hashes verified.'
+                    message = 'Created ' + ', '.join(report['products']) + ' test ROMs. Output hashes verified.'
+                    if not report['navigation']['route_quality_pass']:
+                        message += ' Bot-routing limitations are recorded in build-receipt.json.'
                 elif action == 'stage':
                     core.stage(values['xbox'], values['pc'], values['out'], attest, ctx)
                     message = 'Sources staged and verified. No ROM has been built.'
@@ -216,7 +218,7 @@ def launch():
     validate.pack(side='left')
     stage = ttk.Button(buttons, text='Stage sources', command=lambda: start('stage'))
     stage.pack(side='left', padx=8)
-    build = ttk.Button(buttons, text='Build ROMs', style='Primary.TButton',
+    build = ttk.Button(buttons, text='Build test ROMs', style='Primary.TButton',
                        state='normal' if build_info['ready'] else 'disabled', command=lambda: start('build'))
     build.pack(side='left')
     cancel = ttk.Button(buttons, text='Cancel', state='disabled',

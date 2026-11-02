@@ -30,8 +30,10 @@ class SourceMappingTests(unittest.TestCase):
                 'songs': [{'id': i, 'notes': [[None, 1]], 'loop': 0} for i in range(3)]}))
             with patch.dict(os.environ, {'HALO_NES_AUDIO_SONGS': str(path)}):
                 spec = importlib.util.spec_from_file_location('mapping_under_test', ROOT / 'tools/assets/audio_recipe.py')
+                module=importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
                 with self.assertRaisesRegex(ValueError, 'missing-source-capability'):
-                    spec.loader.exec_module(importlib.util.module_from_spec(spec))
+                    module.load_songs(path)
 
 
 class SampledPrerequisiteTests(unittest.TestCase):

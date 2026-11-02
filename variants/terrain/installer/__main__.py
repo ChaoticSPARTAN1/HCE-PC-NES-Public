@@ -16,7 +16,7 @@ def main():
     parser.add_argument('--cc65',help='reviewed ca65/ld65 folder')
     parser.add_argument('--terrain-source',help='reviewed native terrain source project')
     parser.add_argument('--variant',choices=['main','terrain','both'],default='both')
-    parser.add_argument('--terrain-map',choices=['bloodgulch','sidewinder','timberland'],default='bloodgulch')
+    parser.add_argument('--terrain-map',choices=['bloodgulch'],default='bloodgulch')
     args = parser.parse_args()
     if args.command is None:
         from .app import launch

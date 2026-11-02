@@ -146,6 +146,10 @@ def sources():
 
 
 def main():
+    effect_report=ROOT/'build/audio_layout.json'
+    if effect_report.is_file() and not SOURCE_MENU and '--stub-audio' not in sys.argv:
+        if json.loads(effect_report.read_text()).get('source_only'):
+            raise SystemExit('Fresh source effects require the full --source-menu-audio build; legacy note-song data is not generated')
     BUILD.mkdir(parents=True, exist_ok=True)
     if SOURCE_MENU:
         sys.path.insert(0, str(ROOT/'tools/assets'))

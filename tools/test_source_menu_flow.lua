@@ -16,15 +16,20 @@ local firstGameFrame=nil
 local returned=false
 local endFixture=false
 local done=false
+local mapperSelect,r7Bank,r7Checks,cueReads=0,nil,0,0
 local function check(ok,msg)
  checks=checks+1
  if not ok then failures[#failures+1]=msg end
 end
 local function finish()
  if done then return end;done=true
+ if e.source_effects_r7 then
+  check(r7Checks>100,'insufficient R7 restoration checks')
+  check(cueReads>0,'source cue bank never read')
+ end
  local f=assert(io.open(out..'/result.json','w'))
  f:write('{"pass":',#failures==0 and 'true' or 'false',',"checks":',checks,',"frames":',frames,',"input_polls":',polls,
- ',"source_starts":',starts,',"source_stop_calls":',stopCalls,',"game_ticks":',gameTicks,',"weapon_audio_requests":',shots,
+ ',"r7_checks":',r7Checks,',"source_cue_reads":',cueReads,',"source_starts":',starts,',"source_stop_calls":',stopCalls,',"game_ticks":',gameTicks,',"weapon_audio_requests":',shots,
  ',"frontends":',frontends,',"postgames":',postgames,',"restart_fetches":',streamFetches,
  ',"expected_humans":',expectedHumans,',"actual_humans":',rd(s.cfg_humans),',"mode":',rd(s.mode),
  ',"zapper_device":',rd(0x071A),',"match_end_fixture":',endFixture and 'true' or 'false',',"stage":',string.format('%q',stage),',"failures":[')
@@ -85,6 +90,20 @@ local function run()
   shot('returned')
  end
  finish()
+end
+if e.source_effects_r7 then
+ emu.addMemoryCallback(function(a,v)
+  if a==0x8000 then mapperSelect=v
+  elseif a==0x8001 and (mapperSelect&7)==7 then r7Bank=v&63 end
+ end,emu.callbackType.write,0x8000,0x8001)
+ emu.addMemoryCallback(function()
+  if r7Bank then
+   r7Checks=r7Checks+1
+   if r7Bank~=rd(0xF6) and #failures<20 then check(false,'audio NMI changed interrupted R7 mapping') end
+  end
+ end,emu.callbackType.exec,s.audio_update_return)
+ emu.addMemoryCallback(function() if r7Bank==48 then cueReads=cueReads+1 end end,
+  emu.callbackType.read,0xA000,0xBFFF)
 end
 emu.addMemoryCallback(function(a,v) streamState=v end,emu.callbackType.write,0xE9)
 emu.addMemoryCallback(function(a,v)

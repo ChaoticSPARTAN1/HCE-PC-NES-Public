@@ -90,17 +90,21 @@ def inspect(xbox, pc, attest=False, ctx=None, workdir=None):
 
 
 def build_status():
-    return dict(schema='halo-nes-setup-status/2', ready=False, source_audio_ready=False,
-        source_revision='2026-11-feedback',
-        developer_playback_available=['original-source menu stream', 'explicit earlier-NES menu playback'],
-        implemented=['bounded retail PC conversion',
-        'bounded standard PC cabinet decoding on Windows',
-        'source UI and complete PCM extraction',
-        'current main/native code, three weapon modes and optional Zapper',
-        'isolated main/native recipes and hash-bound products'], blockers=[
-        'Fresh source-audio generation is not yet qualified for this installer.',
-        'Fresh all-map navigation must pass its source checks.',
-        'Complete main/native runtime checks from the clean recipe remain pending.'])
+    # Native developer checkouts use the combined package-root installer.
+    native_only=(ROOT/'tools/prepare_terrain_game.py').is_file()
+    return dict(schema='halo-nes-setup-status/3',ready=not native_only,source_audio_ready=True,
+        release_level='test',source_revision='2026-11-feedback',
+        developer_playback_available=['original-source menu stream','explicit earlier-NES menu playback'],
+        implemented=['bounded retail PC conversion and standard Windows cabinets',
+        'fresh source UI, effect and announcer PCM extraction',
+        'complete source menu waveform playback and source-backed effect packing',
+        'all 19 map/navigation data checks and ROM hash/mapper validation',
+        'main/native test recipes, three weapon modes and optional Zapper'],
+        blockers=['Use the combined package-root installer to create test ROMs.'] if native_only else [],
+        limitations=['Bot route quality is reported separately and remains under development.',
+        'Native terrain covers Blood Gulch; the other 18 maps use Classic rendering.',
+        'Map ambience and further source/map fidelity remain unfinished.',
+        'Human listening and physical hardware acceptance remain pending.'])
 
 
 def stage(xbox, pc, output, attest=False, ctx=None):
@@ -147,7 +151,7 @@ def build(xbox, pc, output, attest=False, ctx=None, *, tools=None, definitions=N
     status=build_status()
     if not status['ready'] or not status['source_audio_ready']:
         raise media.InstallError('ROM generation is not qualified: '+' '.join(status['blockers']))
-    if variant not in ('main','terrain','both') or terrain_map not in ('bloodgulch','sidewinder','timberland'):
+    if variant not in ('main','terrain','both') or terrain_map != 'bloodgulch':
         raise media.InstallError('Unsupported build selection.')
     if not tools or not definitions:
         raise media.InstallError('Select the reviewed converter tools and tag definitions.')

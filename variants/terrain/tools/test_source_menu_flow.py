@@ -37,7 +37,7 @@ def main():
     text = (build / 'haloce.dbg').read_text()
     names = ('ui_sel', 'ui_scr', 'st_humans', 'st_menu', 'cfg_humans', 'cur_bank_a000',
              'upd_pregame', 'ui_frontend', 'ui_postgame', 'game_tick', 'mode', 'gm_over',
-             'source_menu_stop', 'dmc_play', 'map_id', 'a_flags')
+             'source_menu_stop', 'dmc_play', 'map_id', 'a_flags', 'audio_update_return')
     labels = {}
     for name in names:
         matches = re.findall(r'^sym\s+.*?name="' + name + r'".*?val=0x([0-9A-Fa-f]+)', text, re.M)
@@ -71,7 +71,9 @@ def main():
             frame += 3
     (out / 'input.json').write_text(json.dumps(dict(**binding, control=args.control,
                                                  labels=labels, events=events), indent=2))
-    expected = 'return {control=' + json.dumps(args.control) + ',labels={'
+    packed=json.loads((build/'source-menu.private.json').read_text())
+    effects_r7=packed.get('source_effects_qualified',False)
+    expected = 'return {source_effects_r7='+str(effects_r7).lower()+',control=' + json.dumps(args.control) + ',labels={'
     expected += ','.join('[' + json.dumps(k) + ']=' + str(v) for k, v in labels.items())
     expected += '},events={' + ','.join('{first=%d,last=%d,buttons=%s}' %
                                       (e['first'], e['last'], json.dumps(e['buttons'])) for e in events) + '}}'

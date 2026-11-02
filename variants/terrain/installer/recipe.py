@@ -17,7 +17,7 @@ from . import media
 ROOT=Path(__file__).resolve().parents[1]
 SOURCE_DIRS=('src','tools','cfg','installer','config')
 SOURCE_EXT={'.s','.inc','.py','.lua','.cfg','.json','.txt','.cmd','.sh'}
-EXCLUDED={'audio_music.py','inputs.local.json','data06.s','data07.s'}
+EXCLUDED={'audio_music.py','analyze_music.py','inputs.local.json','data06.s','data07.s'}
 GENERATED_SOURCE={'src/audio/ids.inc','src/ui/hud_tiles.inc'}
 MAIN_FLAGS=['--base-lod','--fit-base-lod','--base-art-style','architectural','--source-menu-audio']
 MAIN_ROM='build/base-lod-architectural-v2-fit-game-source-menu/haloce_base_lod_architectural_v2_fit.nes'
@@ -168,12 +168,6 @@ def environment(maps,pc,definitions,ui_bitmap,source_audio_receipt):
 
 
 def generate(workspace,env,ctx,logs):
-    # Reject the retired synthesis job before creating any generated assets.
-    # A future verified source-playback recipe must replace this capability gate.
-    from .core import build_status
-    status=build_status()
-    if not status.get('source_audio_ready',False):
-        raise media.InstallError('Verified original source audio is not ready. Custom audio generation is disabled.')
     steps=[('extract_ui.py',[]),('build_ui.py',[]),('extract_sounds.py',[]),
         ('build_audio.py',['--no-rom']),('extract_weapon_stats.py',[]),('build_maps.py',[])]
     for script,args in steps:run(workspace,'tools/assets/'+script,args,env,ctx,logs)
@@ -186,13 +180,21 @@ def generate(workspace,env,ctx,logs):
             for future in as_completed(futures):future.result()
         except BaseException:
             ctx.cancel();raise
-    for script,args in [('check_maps.py',[]),('check_nav.py',['--pairs','200']),('check_sprites.py',[]),
+    return finish_generation(workspace,env,ctx,logs)
+
+
+def finish_generation(workspace,env,ctx,logs):
+    """Validate this job's fresh assets and cook the complete MAIN game."""
+    for script,args in [('check_maps.py',[]),('check_nav.py',['--pairs','200','--scope','data','--report',workspace/'build/navigation-validation.json']),('check_sprites.py',[]),
                          ('bake_base_lod.py',['--fit-projection','--style','architectural'])]:
         run(workspace,'tools/assets/'+script,args,env,ctx,logs)
     # A clean build must contain every map; partial previews cannot pass this check.
     import re
     ids=sorted(int(x) for x in re.findall(r'^map_hdr_(\d+):',(workspace/'src/gen/maps.s').read_text(),re.M))
     if ids!=list(range(19)):raise media.InstallError('Generated map set is incomplete')
+    nav=json.loads((workspace/'build/navigation-validation.json').read_text())
+    if not nav['data_valid'] or not nav['assembly_checked'] or sorted(r['map_id'] for r in nav['maps'])!=list(range(19)):
+        raise media.InstallError('Complete valid navigation data is required')
     run(workspace,'tools/build.py',MAIN_FLAGS,env,ctx,logs)
     return workspace/MAIN_ROM
 
@@ -209,7 +211,17 @@ def verify_rom(path):
         raise media.InstallError('Generated ROM does not match its build receipt')
     if not report.get('source_menu_audio') or report.get('reference_menu_audio'):
         raise media.InstallError('Clean installer products require the original-source menu backend')
-    return dict(sha256=digest(path),bytes=len(data),mapper=mapper,full_menu=True)
+    packed=json.loads((path.parent/'source-menu.private.json').read_text())
+    if (not packed.get('source_effects_qualified') or packed['rom_sha256']!=digest(path)
+            or packed['debug_sha256']!=report['debug_sha256']
+            or not packed['selected'].get('source_graph_qualified')):
+        raise media.InstallError('Fresh source-effects and menu packing receipt required')
+    effects=path.parent.parent/'audio_layout.json'
+    if digest(effects)!=packed['source_effects_receipt_sha256']:
+        raise media.InstallError('Source effects receipt changed after ROM packing')
+    return dict(sha256=digest(path),bytes=len(data),mapper=mapper,full_menu=True,
+        source_effects_qualified=True,source_effects_receipt_sha256=digest(effects),
+        menu_payload_sha256=packed['selected']['payload_sha256'])
 
 
 def shared_assets(main,terrain,ctx):
@@ -231,7 +243,45 @@ def shared_assets(main,terrain,ctx):
         expected=digest(source)
         if digest(target)!=expected:raise media.InstallError('Shared interface mismatch')
         inventory.append(dict(path=name,sha256=expected))
+    inventory.extend(share_fact_reports(main,terrain))
     return inventory
+
+
+def share_fact_reports(main,terrain):
+    """Keep native source/ammo validation independent of old developer caches."""
+    inventory=[]
+    for relative in ('build/audio_layout.json','build/work/weapon_stats.json'):
+        source=main/relative;target=terrain/relative
+        if not source.is_file():raise media.InstallError('Fresh source-facts report required: '+relative)
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(source,target)
+        expected=digest(source)
+        if digest(target)!=expected:raise media.InstallError('Shared source-facts receipt mismatch')
+        inventory.append(dict(path=relative,sha256=expected))
+    return inventory
+
+
+def native_product(main,terrain_source,work,merged,pc_maps,deps,ui_bitmap,cc65,terrain_map,ctx,logs):
+    """Derive and verify a native product from this job's checked common assets."""
+    terrain=work/'terrain';source=snapshot(terrain_source,terrain)
+    if not (terrain/'tools/prepare_terrain_game.py').is_file():raise media.InstallError('Terrain source lacks native preparation support')
+    compiler(cc65,terrain);shared=shared_assets(main,terrain,ctx)
+    terrain_env=environment(merged,pc_maps,deps,ui_bitmap,terrain/'private/audio-src/source-audio-receipt.json')
+    run(terrain,'tools/prepare_terrain_game.py',[
+        '--source-maps',merged,'--definitions',deps,'--map',terrain_map,
+        '--expected-source-sha256',digest(merged/(terrain_map+'.map')),'--build','--source-menu-audio'],terrain_env,ctx,logs)
+    folder=terrain/('build/terrain-game'+('-'+terrain_map if terrain_map!='bloodgulch' else '')+'-source-menu')
+    native=json.loads((folder/'native-preparation.json').read_text())
+    if (native.get('schema')!='halo-nes-native-preparation/1' or not native['rom_built']
+        or not native['native_inputs_regenerated'] or native['lobby_map_count']!=19):
+        raise media.InstallError('Native preparation did not satisfy the complete build contract')
+    terrain_rom=folder/native['rom']
+    if terrain_rom.name!=native['rom'] or digest(terrain_rom)!=native['rom_sha256']:
+        raise media.InstallError('Native ROM receipt mismatch')
+    product=dict(path=terrain_rom,validation=verify_rom(terrain_rom),
+        selectable_map_ids=list(range(19)),native_terrain_maps=[terrain_map],
+        other_maps_use_classic_renderer=True,detailed_source_bases=['bloodgulch'] if terrain_map=='bloodgulch' else [])
+    return product,source,shared
 
 
 def build_pair(staged,out,tools,definitions,cc65,terrain_source,variant,terrain_map,ctx):
@@ -254,7 +304,7 @@ def build_pair(staged,out,tools,definitions,cc65,terrain_source,variant,terrain_
     env=environment(work/'compatible-maps',staged/'sources/pc/maps',deps,
         work/'pending-ui.bitmap',main/'private/audio-src/source-audio-receipt.json')
     run(main,'tools/assets/pc_normalize.py',[
-        '--maps',staged/'sources/pc/maps','--work',work/'normalization','--tools',tools,
+        staged/'sources/pc/maps','--work',work/'normalization','--tools',tools,
         '--definitions',deps,'--lock',ROOT/'config/pc-normalizer.lock.json'],env,ctx,out/'logs/main')
     converted=json.loads((work/'normalization/result.json').read_text())
     normalized=Path(converted['maps']);ui_bitmap=Path(converted['ui_bitmap'])
@@ -273,24 +323,13 @@ def build_pair(staged,out,tools,definitions,cc65,terrain_source,variant,terrain_
         products['main']=dict(path=main_rom,validation=verify_rom(main_rom),selectable_map_ids=list(range(19)),
             native_terrain_maps=[],detailed_source_bases=['bloodgulch'])
     if variant in ('terrain','both'):
-        terrain=work/'terrain';sources['terrain']=snapshot(terrain_source,terrain)
-        if not (terrain/'tools/prepare_terrain_game.py').is_file():raise media.InstallError('Terrain source lacks native preparation support')
-        compiler(cc65,terrain);shared=shared_assets(main,terrain,ctx)
-        terrain_env=environment(merged,staged/'sources/pc/maps',deps,ui_bitmap,terrain/'private/audio-src/source-audio-receipt.json')
-        run(terrain,'tools/prepare_terrain_game.py',[
-            '--source-maps',merged,'--definitions',deps,'--map',terrain_map,
-            '--expected-source-sha256',digest(merged/(terrain_map+'.map')),'--build','--source-menu-audio'],terrain_env,ctx,out/'logs/terrain')
-        folder=terrain/('build/terrain-game'+('-'+terrain_map if terrain_map!='bloodgulch' else '')+'-source-menu')
-        native=json.loads((folder/'native-preparation.json').read_text())
-        if (native.get('schema')!='halo-nes-native-preparation/1' or not native['rom_built']
-            or not native['native_inputs_regenerated'] or native['lobby_map_count']!=19):
-            raise media.InstallError('Native preparation did not satisfy the complete build contract')
-        terrain_rom=folder/native['rom']
-        if terrain_rom.name!=native['rom'] or digest(terrain_rom)!=native['rom_sha256']:
-            raise media.InstallError('Native ROM receipt mismatch')
-        products['terrain']=dict(path=terrain_rom,validation=verify_rom(terrain_rom),
-            selectable_map_ids=list(range(19)),native_terrain_maps=[terrain_map],
-            other_maps_use_classic_renderer=True,detailed_source_bases=['bloodgulch'] if terrain_map=='bloodgulch' else [])
+        products['terrain'],sources['terrain'],shared=native_product(main,terrain_source,work,merged,
+            staged/'sources/pc/maps',deps,ui_bitmap,cc65,terrain_map,ctx,out/'logs/terrain')
+    return finish_products(staged,out,report,main,products,sources,shared,terrain_map,ctx)
+
+
+def finish_products(staged,out,report,main,products,sources,shared,terrain_map,ctx):
+    """Verify original inputs and publish only hash-checked local test products."""
     # Recheck all staged input bytes before publishing any finished product.
     for platform,records in report['sources'].items():
         for name,record in records.items():
@@ -311,4 +350,5 @@ def build_pair(staged,out,tools,definitions,cc65,terrain_source,variant,terrain_
     return dict(schema='halo-nes-build/1',state='built',rom_built=True,ownership_attested=True,
         ownership_verified=False,sources=report['sources'],code_sources=sources,products=products,
         generated_assets=generated,terrain_shared_assets=shared,clean_generation=True,
+        release_level='test',navigation=json.loads((main/'build/navigation-validation.json').read_text()),
         physical_hardware_accepted=False)

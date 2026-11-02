@@ -14,11 +14,14 @@ menu playback/timing corrections and weapon presentation fixes. Native HUD work
 is limited while simulation/input cadence and terrain detail remain intact.
 Source-driven base solids and color/depth comparisons remain in the test suite.
 
-Clean ROM generation remains disabled in the installer until fresh source-audio,
-all-map navigation and complete clean-runtime checks qualify. Existing developer
-ROMs, sample banks and cached assets cannot satisfy that requirement. The source
-contains original-menu streaming and a separate explicit earlier-NES option;
-no soundtrack, reference ROM or converted media is included.
+The package-root installer builds fresh MAIN and native Blood Gulch test ROMs
+from supplied game files. It validates all 19 maps' data and records known bot
+route-quality limitations separately. Full route acceptance, map fidelity and
+human hardware/listening acceptance are not implied. Original-menu streaming
+uses a source waveform; concurrent pulse/noise cues are documented hardware
+approximations of source effects. A separate explicit earlier-NES menu option
+remains available to developers; no soundtrack, reference ROM or converted
+media is included.
 
 Development entry: prepare compatible owned-source inputs using
 `tools/prepare_terrain_game.py`; the explicit `--build --source-menu-audio` path

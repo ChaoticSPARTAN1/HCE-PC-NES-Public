@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from halo_ref import xboxmap, tagdefs, bitmaps  # noqa: E402
 
 XBOX_MAPS = PROJECTS / 'Halo64-PC-Expansion/source/build/xbox/disc/maps'
-PC_RETAIL_MAPS = PROJECTS / 'HaloRecomp/play/pc-retail-study/maps'
+PC_RETAIL_MAPS = Path(os.environ.get('HALO_NES_PC_MAPS') or ROOT / 'private/inputs/pc/maps')
 
 xboxmap.MAX_MAP_BYTES = 192 << 20
 xboxmap.MAX_MAP_FILE_BYTES = 192 << 20

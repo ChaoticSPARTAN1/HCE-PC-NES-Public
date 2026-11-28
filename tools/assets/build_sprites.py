@@ -44,7 +44,7 @@ PREV = ROOT/'build/previews/sprites'
 USE_CACHE = '--no-cache' not in sys.argv
 
 # --------------------------------------------------------------------------- Halo CE camera
-# From the Xbox decomp (HaloRecomp/src/decomp-2e376b992e92): main.c set_window_camera_values()
+# CE camera model: vertical field of view and viewport projection
 #     vertical_field_of_view = 2*atan(0.75 * render_camera_get_adjusted_field_of_view_tangent(fov))
 # render_cameras.c: render_camera_get_adjusted_field_of_view_tangent(fov) = tan(fov/2)*0.85, and
 # render_camera_build_projection(): y scale = 1/tan(vfov/2), x scale = y scale / viewport aspect.
@@ -3138,7 +3138,7 @@ def main():
     manifest = dict(
         palettes=[[f'${u:02X}' for u in p] for p in palettes],
         chr_pages=npages,
-        camera=dict(source='HaloRecomp/src/decomp-2e376b992e92 main.c set_window_camera_values, render_cameras.c render_camera_build_projection',
+        camera=dict(source='CE camera and viewport projection model',
                     observer_fov_deg=70, vertical_half_tangent=round(CE_TAN_V, 5), single_horizontal_half_tangent=round(CE_TAN_H, 5),
                     single_horizontal_fov_deg=round(math.degrees(2*math.atan(CE_TAN_H)), 2), split_horizontal_half_tangent=round(CE_TAN_H_SPLIT, 5),
                     wide_render=[RW, RH], single_window_columns=[SINGLE_X0, SINGLE_X1]),

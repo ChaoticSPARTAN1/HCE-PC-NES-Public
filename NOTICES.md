@@ -17,11 +17,10 @@ own copy of the game, and everything it produces from that data (`src/gen/`,
 | Limited Run Games snes-rumble protocol | none published | Protocol facts only (docs/RUMBLE.md); no code copied |
 | Aleph One / Marathon 2 source | GPL-3.0 / GPL-2.0 | Read for design facts (flamethrower behaviour); no code copied |
 | Horizon8 (shioken) | MIT | Read for the voxel-terrain technique (docs/HORIZON8-AUDIT.md); no code copied, the clone stays local |
-| "doom.nes" study ROM | unknown | Technique study only (docs/DECOMP.md); the ROM and its decompilation stay local; no code linked |
 
 Python dependencies (Pillow, numpy) are installed with pip and not included.
 
 ## Not in this repository
 
 - `tools/assets/audio_music.py` (a transcription of the game's music) stays local.
-- Decompiled or disassembled Microsoft code is never added to this repository.
+- Retail game code is never added to this repository.

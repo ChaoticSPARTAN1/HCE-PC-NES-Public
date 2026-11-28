@@ -15,7 +15,7 @@ material scaling (each damage effect has its own 'cyborg energy shield' and 'cyb
 multipliers, e.g. plasma rifle 2.0 / 0.5) and the shield->body excess rule, which the
 engine replaces with one damage byte (+50% vs shields for plasma bolts, DF_PLASMA). So for
 every weapon we
-  1. simulate CE exactly (float32, decomp objects/damage.c object_damage_shield /
+  1. simulate CE exactly (float32, shield damage /
      object_damage_body) against a fresh Spartan at close range (damage scale 1, mean of
      the jpt! random range) -> hits to kill and hits to strip the shields;
   2. simulate the engine (src/game/combat.s `damage`, integer, DF_PLASMA/DF_DRAIN as the
@@ -898,7 +898,7 @@ owner can write e.g. `wp_mag: .byte WS_MAG`. Nothing in the engine was changed.
 - Explosion damage is not on the projectile: it is the `jpt!` part of the projectile's
   detonation `effe` (and `super detonation` for the needler), which the extractor follows.
 
-## Decomp references (HaloRecomp/src/decomp-2e376b992e92/source)
+## Gameplay validation model
 
 - `objects/damage.c object_cause_damage`: damage = `((1-scale)*damage_minimum +
   random(lower,upper)*scale) * multiplier`; area damage (explosions, melee) uses the

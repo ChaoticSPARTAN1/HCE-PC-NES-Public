@@ -41,7 +41,7 @@ Headers are validated (`daeh`/`toof`, version 5, name) before inflating.
 
 ## The Halo CE camera (what "same size as on the Xbox" means)
 
-From the Xbox decomp (`HaloRecomp/src/decomp-2e376b992e92`):
+The camera model used for visual matching:
 
 - `main.c set_window_camera_values()`: `vertical_fov = 2*atan(0.75 * tan(fov/2) * 0.85)`
   (`render_cameras.c render_camera_get_adjusted_field_of_view_tangent` is the 0.85). The

@@ -105,7 +105,7 @@ gold for human weapons, green PP / fuel rod, cyan PR, pink needler.
 Goal: the same size and placement as on the Xbox, proportionally. Findings and what changed
 (details, the camera derivation and the per-weapon numbers are in `docs/SPRITES.md`):
 
-- The previous renders used a plain 70 deg horizontal camera. The Xbox decomp shows CE's
+- The previous renders used a plain 70 deg horizontal camera. The CE camera model's
   projection is `vfov = 2*atan(0.75 * 0.85 * tan(35 deg))` with the x scale from the viewport
   aspect (61.6 deg horizontal on 640x480; 100 deg on a 640x240 split window at half size). The
   gun was therefore drawn 15 % too small relative to the screen, and the split view needs its

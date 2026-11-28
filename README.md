@@ -58,7 +58,7 @@ Build: `python tools/build.py` -> `build/haloce.nes` (cc65 is built locally in
   original), ambient and postgame music, all weapon / explosion / melee sounds
   and announcer lines as DMC samples converted from the CE sounds.
 - **Sprites**: first-person weapons and Master Chief arms rendered from the CE
-  first-person models (Fable-reviewed polish pass), Spartans at 4 distances in
+  first-person models, Spartans at 4 distances in
   team colours, pickups, projectiles, explosions, CE reticles.
 
 ## Controls

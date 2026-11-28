@@ -1,5 +1,7 @@
 # HaloCE-NES
 
+![Front and back of the worn silver Halo CE box with the Pretendo Seal of Quality](docs/art/halo-box-mockup.jpg)
+
 > Unofficial fan project. Halo is a trademark of Microsoft. Not endorsed by or
 > affiliated with Microsoft. No game assets are included; see [NOTICES.md](NOTICES.md).
 

@@ -73,7 +73,7 @@ owned media and generate both test ROMs locally.
   The installer regenerates source effects and menu audio. Map ambience remains unfinished;
   concurrent pulse/noise cues have documented source-waveform approximations.
 - **Sprites**: first-person weapons and Master Chief arms rendered from the CE
-  first-person models (Fable-reviewed polish pass), Spartans at 4 distances in
+  first-person models, Spartans at 4 distances in
   team colours, pickups, projectiles, explosions, CE reticles.
 
 ## Controls

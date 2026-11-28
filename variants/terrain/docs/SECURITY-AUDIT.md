@@ -12,7 +12,7 @@ and every external dependency have not been exhaustively audited.
 |---|---|
 | Credentials in existing history | Gitleaks 8.30.1 scanned both commits; no findings |
 | Personal names, home-directory paths and personal email addresses in tracked content | No matches in the initial tracked tree/history audit |
-| Assistant instructions and session notes | No tracked AGENTS, CLAUDE or handoff files; ignored local handoffs remain local |
+| Local instructions and session notes | The audit checks that instruction files, session notes and handoffs stay out of version control. |
 | Commit identity | GitHub handle and GitHub noreply address, not a personal mailbox; existing history retained |
 | Executable cached data | Replaced pickle deserialization with JSON plus explicitly typed numeric arrays; legacy pickle files are ignored |
 | Stale cached data | Source SHA-256 replaces size/mtime-only invalidation |

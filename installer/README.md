@@ -20,7 +20,7 @@ game media programs. Custom Edition v609 and MCC caches are not substitutes for
 the required retail inputs. MCC is not needed for these two build recipes.
 
 The **Build tools** tab is filled in automatically. The launcher verifies
-the SHA-256 of its portable Python, the NumPy, SciPy, Pillow and Zig wheels,
+the SHA-256 of its portable Python, the Python build and plotting libraries, the Zig compiler,
 the Invader sources and each converter. It requests only the eight converter
 executables from the upstream release. It builds ca65 and ld65 from pinned cc65
 source and checks both executable hashes before use. The native terrain source

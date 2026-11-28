@@ -146,7 +146,7 @@ def prepare():
                 subprocess.run([str(python), '-I', '-m', 'pip', '--isolated', '--disable-pip-version-check',
                                 'install', '--no-index', '--no-deps', '--force-reinstall', *wheels], check=True)
                 marker.write_text(wheel_pin)
-            subprocess.run([str(python), '-I', '-c', 'import tkinter, numpy, scipy.ndimage, PIL.Image'], check=True)
+            subprocess.run([str(python), '-I', '-c', 'import tkinter, numpy, scipy.ndimage, PIL.Image, matplotlib.cm'], check=True)
             if not TOOLS.exists():
                 stage = work / 'ready'
                 print('Preparing verified converters and tag layouts', flush=True)

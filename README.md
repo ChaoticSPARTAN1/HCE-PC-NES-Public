@@ -2,7 +2,7 @@
 
 ![Front and back of the worn silver Halo CE box with the Pretendo Seal of Quality](docs/art/halo-box-mockup.jpg)
 
-**Prototype â€” community contributions are welcome!** HaloCE-NES is a free, non-commercial
+**Prototype — community contributions are welcome!** HaloCE-NES is a free, non-commercial
 fan project that brings *Halo: Combat Evolved* multiplayer to the NES with an original
 first-person arena engine. Take on bots, play head-to-head in two-player split screen,
 or pair a controller with a light gun for solo play.

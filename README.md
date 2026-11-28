@@ -50,7 +50,7 @@ When regenerating artwork, set `HALO_NES_PC_MAPS` to your own retail PC maps fol
   original), ambient and postgame music, all weapon / explosion / melee sounds
   and announcer lines as DMC samples converted from the CE sounds.
 - **Sprites**: first-person weapons and Master Chief arms rendered from the CE
-  first-person models (Fable-reviewed polish pass), Spartans at 4 distances in
+  first-person models, Spartans at 4 distances in
   team colours, pickups, projectiles, explosions, CE reticles.
 
 ## Controls

@@ -7,7 +7,7 @@ echo Preparing project-local Python for the NES installer...
 set "PYARCHIVE=https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.12.16%%2B20261124-x86_64-pc-windows-msvc-install_only.tar.gz"
 set "PYHASH=8152ff5b6c6c044ddbbaa3531dda59cb9ce5bd6cb670d4c9ac2e3ab91afa8778"
 set "STAGE=tools-local\python-%RANDOM%-%RANDOM%-%RANDOM%"
-powershell.exe -NoProfile -NonInteractive -Command "$p=Get-Item -LiteralPath 'tools-local' -ErrorAction SilentlyContinue; if($p -and ($p.Attributes -band [IO.FileAttributes]::ReparsePoint)){exit 1}"
+powershell.exe -NoProfile -NonInteractive -Command "$p=Get-Item -LiteralPath 'tools-local' -ErrorAction SilentlyContinue; if($p -and ($p.Attributes -band [IO.FileAttributes]::ReparsePoint)){exit 1}; exit 0"
 if errorlevel 1 goto failed
 mkdir "%STAGE%" || goto failed
 curl.exe --fail --location --silent --show-error --output "%STAGE%\runtime.tar.gz" "%PYARCHIVE%"

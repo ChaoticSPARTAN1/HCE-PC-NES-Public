@@ -28,9 +28,22 @@ Checks (thresholds in LIMITS):
   all_guns      aw_all set, and Select taps visit all ten weapons
 Exit status 0 = all pass.
 """
-import os, sys, subprocess, pathlib, collections, shutil
+import os, sys, subprocess, pathlib, collections, shutil, json
 R = pathlib.Path(__file__).resolve().parents[1]
 os.chdir(R)
+MESEN = R / 'tools-local/mesen'
+if '--hardware' in sys.argv:
+    # A separate portable instance keeps accuracy tests out of the user's settings.
+    target = R / 'tools-local/mesen-oam'
+    target.mkdir(parents=True, exist_ok=True)
+    for p in MESEN.iterdir():
+        if p.suffix.lower() in ('.exe', '.dll', '.txt') and not (target / p.name).exists():
+            shutil.copy2(p, target / p.name)
+    config = json.loads((MESEN / 'settings.json').read_text(encoding='utf-8-sig'))
+    config.setdefault('Nes', {}).update(EnablePpuOamRowCorruption=True,
+        EnableOamDecay=True, EnablePpuSpriteEvalBug=True, RamPowerOnState='Random')
+    (target / 'settings.json').write_text(json.dumps(config), encoding='utf-8')
+    MESEN = target
 sys.path.append(__import__('site').getusersitepackages())   # PIL under python -I
 from PIL import Image
 
@@ -66,14 +79,16 @@ def soak_inputs(split, n, start=330):
 def run(name, mode, script, f1, f2, trace=(), hold='', holdf=0, watch=(), chase=''):
     out = R / 'build/previews/regress' / name
     shutil.rmtree(out, ignore_errors=True); out.mkdir(parents=True)
-    sav = R / 'tools-local/mesen/Saves' / (pathlib.Path(ROM).stem + '.sav')
+    sav = MESEN / 'Saves' / (pathlib.Path(ROM).stem + '.sav')
     if sav.exists(): sav.unlink()
     hn = list(EXPECT[mode]) + ['nmi', 'pal_hud'] + [t for t in trace]
     env = dict(os.environ, OUT=out.as_posix(), END=str(f2 + 1), SCRIPT=';'.join(script), SHOTS=f'{f1}-{f2}',
                TF1=str(f1), TF2=str(f2), TRACE=' '.join(f'{a:04X}={n}' for a, n in zip(sym(*hn), hn)),
-               HOLD=hold, HOLDF=str(holdf), CHASE=chase, WATCH=' '.join(f'{a:04X}' for a in watch))
-    subprocess.run([str(R / 'tools-local/mesen/Mesen.exe'), '--testRunner', (R / 'tools/regress.lua').as_posix(),
-                    (R / ROM).as_posix(), f'--timeout={f2 // 50 + 60}'], env=env, timeout=900, check=False)
+               HOLD=hold, HOLDF=str(holdf), CHASE=chase, WATCH=' '.join(f'{a:04X}' for a in watch),
+               OAMCHK=f'{sym("irq_blank")[0]:04X}',
+               CHASEPC=f'{sym("do_weapons")[0]:04X}' if chase else '')
+    subprocess.run([str(MESEN / 'Mesen.exe'), '--testRunner', (R / 'tools/regress.lua').as_posix(),
+                    (R / ROM).as_posix(), f'--timeout={f2 // 50 + 60}'], env=env, timeout=900, check=True)
     tr = collections.defaultdict(list)
     for ln in open(out / 'trace.txt'):
         f, nm, sl, cy, x = ln.split()
@@ -123,6 +138,10 @@ def check(name, ok, detail):
     print(f'  {"PASS" if ok else "FAIL"}  {name:14s} {detail}', flush=True)
 
 def timing_checks(tag, out, tr, w, even, mode, f1, f2, skip=()):
+    integrity = [tuple(map(int, l.split())) for l in (out / 'oamchk.txt').read_text().splitlines()]
+    corrupt = [(f, n) for f, n in integrity if n]
+    check(f'{tag}.oam_integrity', len(integrity) == f2 - f1 + 1 and not corrupt,
+          f'{len(integrity)} frames, corrupt {len(corrupt)} {corrupt[:6]}')
     bad = black_frames(out, mode, f1, f2, skip)
     check(f'{tag}.soak', len(bad) <= LIMITS['soak_bad'], f'{f2 - f1 + 1} frames, bad {len(bad)} {bad[:8]}')
     off, total, offf, margin, worst = timing(tr, mode)

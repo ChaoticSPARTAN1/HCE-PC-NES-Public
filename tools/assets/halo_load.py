@@ -6,6 +6,7 @@ readers are CC0 copies in halo_ref/ (see their headers). Tag layouts come from
 Invader's GPL-3 JSON definitions, read in place at run time (never copied).
 """
 import hashlib
+import json
 import os
 import struct
 import sys
@@ -13,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECTS = ROOT.parent
-INVADER_DEFS = PROJECTS / 'Halo64/dependencies/invader/src/tag/hek/definition'
+INVADER_DEFS = Path(os.environ.get('INVADER_DEFINITIONS') or PROJECTS / 'Halo64/dependencies/invader/src/tag/hek/definition')
 os.environ.setdefault('INVADER_DEFINITIONS', str(INVADER_DEFS))
 sys.dont_write_bytecode = True
 import site  # python -I drops user site-packages (numpy/Pillow live there)
@@ -23,8 +24,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from halo_ref import xboxmap, tagdefs, bitmaps  # noqa: E402
 
-XBOX_MAPS = PROJECTS / 'Halo64-PC-Expansion/source/build/xbox/disc/maps'
-PC_RETAIL_MAPS = PROJECTS / 'HaloRecomp/play/pc-retail-study/maps'
+XBOX_MAPS = Path(os.environ.get('HALO_NES_XBOX_MAPS') or PROJECTS / 'Halo64-PC-Expansion/source/build/xbox/disc/maps')
+_local_inputs = ROOT / 'tools/assets/inputs.local.json'
+_inputs = json.loads(_local_inputs.read_text(encoding='utf-8')) if _local_inputs.exists() else {}
+PC_RETAIL_MAPS = Path(os.environ.get('HALO_NES_PC_MAPS') or _inputs.get('pc_maps') or ROOT / 'private/inputs/pc/maps')
 
 xboxmap.MAX_MAP_BYTES = 192 << 20
 xboxmap.MAX_MAP_FILE_BYTES = 192 << 20

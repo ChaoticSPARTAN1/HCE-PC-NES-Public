@@ -22,7 +22,8 @@
 ; R0/R1, busy-waits ~138 lines and maps the font back during rows 22-23. Rows 5 and
 ; 22-23 look the same in both banks (tile 1 = colour 1 = black in palette 0), so the
 ; exact switch line does not matter.
-; Sprites are 8x8 from $1000 with R2-R5 = combo pages 0-3, so any combo tile is a
+; Sprites are 8x8 from $1000 with R2-R4 = combo pages 0-2 and R5 = a loading-only
+; copy of page 3 (FE solid 3, FF transparent), so any marker shape is a
 ; sprite: 4x4 dots for weapons / grenades / power-ups, 8x8 shapes for flags and ball.
 ; The marker list is rotated in OAM every frame (flicker instead of dropouts when
 ; more than 8 share a line).
@@ -101,6 +102,7 @@ HIT_Y     = 40                   ; sprite 0 (row 5)
 HOLD      = 160                  ; frames at full brightness (+ 2 x 8 fade = ~3 s)
 DLY_OUT   = 31                   ; ~138 lines from the hit to the font switch (row 22)
 DLY_IN    = 100
+LOADING_SPR_LAST = 251            ; private sprite copy: FE solid 3, FF transparent
 
 ui_loading:
         ldx #31
@@ -147,7 +149,7 @@ ui_loading:
         sta disp_chr+5
         lda #CHR_COMBO+2
         sta disp_sp
-        lda #CHR_COMBO+3
+        lda #LOADING_SPR_LAST
         sta disp_sp+1
         jsr ld_band
         jsr ld_text
@@ -240,7 +242,7 @@ ld_frame:
         bne @hit
         dey
         bne @hit
-        beq @oam
+        beq ld_oam
 @split: lda #PRG_MODE | R_BG0     ; line 40 (row 5): map rows from here
         sta MMC3_SELECT
         lda #CHR_COMBO
@@ -265,10 +267,10 @@ ld_frame:
         sta MMC3_DATA
         lda bank_select_shadow
         sta MMC3_SELECT
-@oam:   ; markers for the next frame, rotated (OAM 0 = sprite 0)
+ld_oam: ; markers for the next frame, rotated (OAM 0 = sprite 0)
         lda #HIT_Y-1
         sta OAM_PAGE0+0
-        lda #$FF
+        lda #$FE
         sta OAM_PAGE0+1
         lda #$21                  ; SP1 (colour 3 black), behind the background
         sta OAM_PAGE0+2
@@ -1080,7 +1082,7 @@ TILE_FLAG1 = $15                 ; TL TR BL in colour 1 (a little flag)
 TILE_FLAG2 = $2A
 TILE_SQ1  = $55                  ; 8x8 squares
 TILE_SQ2  = $AA
-TILE_SQ3  = $FF
+TILE_SQ3  = $FE                  ; solid 3 moved so the PPU dummy tile FF is blank
 
 ld_markers:
         lda #0
@@ -1341,3 +1343,245 @@ s_ld_blue:     .byte "BLUE FLAG", 0
 s_ld_ball:     .byte "BALL", 0
 s_ld_hill:     .byte "HILL", 0
 s_ld_tele:     .byte "TELEPORT", 0
+
+.ifdef LIVE_OVERVIEW
+.include "../game/overview.inc"
+.include "zapper.inc"
+.import overview_tick
+.import a_xh,a_yh,a_ang,a_flags,a_team,a_flash,gm_teams,gm_over
+.import a_w0,a_charge
+.export ui_overview,overview_ready,overview_markers_done,overview_closed
+
+; Same source-grid overview and CHR split as loading, with live actor markers.
+; The caller retires the renderer first. Simulation uses a fixed-bank bridge,
+; so the game, bots and projectiles continue while this map is displayed.
+ui_overview:
+        lda #0
+        sta zap_charge_hold
+        sta zap_shot
+        sta zap_edge
+        lda a_w0
+        cmp #5                    ; plasma pistol (game.inc weapon ids)
+        bne :+
+        lda #0
+        sta a_charge              ; opening the map cancels an optical charge
+:
+        ldx #31
+@save_palette:
+        lda pal_buffer,x
+        sta LD_PALSV,x
+        dex
+        bpl @save_palette
+        lda #0
+        sta ui_live
+        sta vram_queue_len
+        sta nmi_ready
+        sta ld_spec
+        sta ld_rot
+        sta st_pal
+        sta OM_ACC
+        ldx #7
+@clear_fire:
+        sta OM_FIRE,x
+        dex
+        bpl @clear_fire
+        jsr clear_oam
+        lda #1
+        jsr bg_load
+        jsr ld_mkpal
+        lda #<LD_PAL
+        sta ui_palsrc
+        lda #>LD_PAL
+        sta ui_palsrc+1
+        lda #CHR_COMBO
+        sta disp_chr+4
+        lda #CHR_COMBO+1
+        sta disp_chr+5
+        lda #CHR_COMBO+2
+        sta disp_sp
+        lda #250
+        sta disp_sp+1
+        jsr ld_band
+        jsr ld_text
+        lda #<om_title
+        sta ui_ptr
+        lda #>om_title
+        sta ui_ptr+1
+        lda #24
+        sta ui_row
+        lda #1
+        sta ui_col
+        jsr text_small
+        lda #<om_legend
+        sta ui_ptr
+        lda #>om_legend
+        sta ui_ptr+1
+        lda #26
+        sta ui_row
+        jsr text_small
+        lda #<om_controls
+        sta ui_ptr
+        lda #>om_controls
+        sta ui_ptr+1
+        lda #28
+        sta ui_row
+        jsr text_small
+        jsr ld_attrs
+        jsr attr_upload
+        jsr ld_pal_build
+        ldx #15
+@sprite_palette:
+        lda om_palette,x
+        sta pal_buffer+16,x
+        dex
+        bpl @sprite_palette
+        lda nmi_count
+        sta OM_LAST
+        sta OM_MARK_NMI
+        jsr om_markers
+        lda #$08
+        jsr ppu_on_menu
+        lda #3                    ; autonomous map/font IRQ split
+        sta ppu_mode
+        lda #$80
+        sta ui_live
+        lda #0
+        sta pad_new
+        sta pad_new+1
+overview_ready:
+        nop
+@loop:
+        jsr wait_nmi
+        jsr ld_oam
+        lda pad_new
+        ora pad_new+1
+        and #BTN_SELECT|BTN_START
+        bne @close
+        jsr overview_tick
+        lda gm_over
+        bne @close
+        jsr om_markers
+        jmp @loop
+@close:
+        jsr ppu_off
+        jsr clear_oam
+        lda #0
+        sta ui_live
+        sta vram_queue_len
+        sta nmi_ready
+        sta pad_new
+        sta pad_new+1
+        ldx #31
+@restore:
+        lda LD_PALSV,x
+        sta pal_buffer,x
+        dex
+        bpl @restore
+        lda #1
+        sta pal_dirty
+overview_closed:
+        nop
+        rts
+
+om_markers:
+        lda nmi_count
+        sec
+        sbc OM_MARK_NMI
+        sta OM_ELAP
+        lda nmi_count
+        sta OM_MARK_NMI
+        lda #0
+        sta ld_n
+        sta OM_ACTOR
+@actor:
+        ldx OM_ACTOR
+        lda a_flags,x
+        and #$08                  ; participant exists
+        bne :+
+        jmp @next
+:       lda a_flash,x
+        beq @dec_fire
+        lda #20                   ; retain a short visible pulse after firing
+        sta OM_FIRE,x
+        bne @shape
+@dec_fire:
+        lda OM_FIRE,x
+        sec
+        sbc OM_ELAP
+        bcs :+
+        lda #0
+:       sta OM_FIRE,x
+@shape:
+        lda #$C9                  ; other live participants: dot
+        sta OM_TILE
+        lda #2                    ; enemies / FFA opponents: red
+        sta OM_PAL
+        lda a_flags,x
+        bmi @alive
+        lda #$C8                  ; X remains while this participant is dead
+        sta OM_TILE
+        jmp @emit
+@alive:
+        cpx OM_VIEWER
+        bne @team
+        lda a_ang,x
+        clc
+        adc #16
+        lsr a
+        lsr a
+        lsr a
+        lsr a
+        lsr a
+        ora #$C0                  ; white dot/arrow, eight facing directions
+        sta OM_TILE
+        lda #0
+        sta OM_PAL
+        jmp @fire
+@team:
+        lda gm_teams
+        beq @fire
+        ldy OM_VIEWER
+        lda a_team,x
+        cmp a_team,y
+        bne @fire
+        lda #1
+        sta OM_PAL
+@fire:
+        lda OM_FIRE,x
+        beq @emit
+        lda OM_MARK_NMI           ; one flash phase for this marker refresh
+        and #4
+        beq @emit
+        lda #3                    ; shooting: flash yellow
+        sta OM_PAL
+@emit:
+        ldx OM_ACTOR
+        lda a_xh,x
+        ldy a_yh,x
+        jsr ld_cellpix
+        lda u0
+        sec
+        sbc #4
+        sta u0
+        lda u1
+        sec
+        sbc #4
+        sta u1
+        lda OM_TILE
+        ldx OM_PAL
+        jsr ld_add
+@next:
+        inc OM_ACTOR
+        lda OM_ACTOR
+        cmp #8
+        beq overview_markers_done
+        jmp @actor
+overview_markers_done:
+        nop
+        rts
+
+om_palette: .byte $0F,$30,$0F,$30, $0F,$22,$0F,$0F, $0F,$16,$0F,$16, $0F,$28,$0F,$28
+om_title: .byte "LIVE MAP - MATCH CONTINUES     ",0
+om_legend: .byte "YOU:ARROW  OTHERS:DOT  DEAD:X  ",0
+om_controls: .byte "SELECT/START:RETURN FIRE:YELLOW",0
+.endif

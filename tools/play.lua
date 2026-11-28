@@ -81,3 +81,26 @@ if os.getenv("OAMF") then
     end
   end, emu.eventType.endFrame)
 end
+-- Optional: OAMCHK="<irq_blank addr>" counts, each frame just before the blank's OAM DMA,
+-- the bytes where the PPU's OAM differs from the CPU page it was DMA'd from (oam_page,
+-- zero-page $14 or OAMPAGE=<hex addr>): hardware OAM corruption/decay (enable Mesen's
+-- OamDecay / PpuOamRowCorruption). Per-frame counts go to SHOT_DIR/oamchk.txt.
+if os.getenv("OAMCHK") then
+  local pg_addr = tonumber(os.getenv("OAMPAGE") or "14", 16)
+  local oc = io.open(dir.."/oamchk.txt","w")
+  emu.addMemoryCallback(function()
+    local page = emu.read(pg_addr, emu.memType.nesDebug)
+    local n, ent = 0, {}
+    for i = 0, 255 do
+      local a, b = emu.read(i, emu.memType.nesSpriteRam), emu.read(page*256 + i, emu.memType.nesDebug)
+      if (i & 3) == 2 then a = a & 0xE3; b = b & 0xE3 end   -- attribute bits 2-4 don't exist in OAM
+      if a ~= b then
+        n = n + 1; ent[(i >> 2)] = true
+      end
+    end
+    local list = {}
+    for e, _ in pairs(ent) do table.insert(list, e) end
+    table.sort(list)
+    oc:write(string.format("%d %d %s\n", frames+1, n, table.concat(list, ",")))
+  end, emu.callbackType.exec, tonumber(os.getenv("OAMCHK"), 16))
+end

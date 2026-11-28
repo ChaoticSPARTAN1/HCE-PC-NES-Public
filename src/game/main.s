@@ -4,6 +4,19 @@
 .include "game.inc"
 .include "ids.inc"
 .include "sprites.inc"
+.include "zapper.inc"
+.include "weapon_stats.inc"
+.import zap_apply, zap_probe
+.import weapon_auto
+.import look_apply,display_chr_setup
+.ifdef BASE_LOD_GAME
+.import base_lod_view,base_lod_patch_attrs
+.import base_lod_hide_grid,base_lod_restore_grid,render_occlusion,render_filtered_view
+.endif
+.ifdef BASE_RUNTIME_TEST
+.import base_test
+.export base_test_done
+.endif
 
 .import wait_nmi, ppu_off, clear_nametables, load_palette_32
 .import game_display_begin, game_display_end, submit_frame, buffer_free, pick_oam_page
@@ -11,15 +24,16 @@
 .importzp flip_count, pal_dirty
 .import load_map, copy_map_tables
 .importzp map_id
-.import render_view, build_attrs, render_set_scale, draw_tracker, compose_reset
+.import render_view, build_attrs, render_set_scale, compose_reset
 .importzp cam_x, cam_y, cam_ang, v_half, v_row0, v_stage_hi, v_view, cam_zoom, cam_frac
 .import a_zoom, zoom_shift, fire_tint
 .importzp ov_zoom
 .import game_init, game_tick, bots_think, bot_reset, proj_update
 .importzp tick_pad, tick_edge, init_humans, init_bots, init_skill
-.import oam_begin, oam_view, oam_end, fp_pg, fp_r3y, grenade_palettes, fp_draw_s, fp_draw_d
+.import oam_begin, oam_view, oam_end, oam_next_view, oam_lim, fp_pg, fp_r3y, grenade_palettes, fp_draw_s, fp_draw_d
 .importzp ov_cam, ov_top, ov_hor, ov_bot
 .import map_wallf, sprite_palettes, weapon_palettes, split_pal
+.import render_skies, sky_camera
 .import music_play, sfx_play, dmc_play
 .import hud_init, hud_update
 .import ui_frontend, ui_postgame
@@ -31,6 +45,13 @@
 .import solid_at, gcos8, gsin8
 .import aw_on, tick_ext, tick_xedge, rad_pause, pad_ext, pad_xnew, rad_on
 .include "radial.inc"
+.ifdef LIVE_OVERVIEW
+.include "overview.inc"
+.import ui_overview
+.import rad_dir,a_stimer
+.import overview_request
+.export overview_tick,overview_match
+.endif
 .export main_entry
 .exportzp mode
 
@@ -56,6 +77,16 @@ main_entry:
         sta ppu_ctrl_shadow
         sta PPUCTRL
         jsr ppu_off
+.ifdef BASE_RUNTIME_TEST
+        lda #SONG_MENU
+        jsr music_play
+        lda #DMC_SLAYER
+        jsr dmc_play
+        BANK_A000 #46          ; dedicated native base kernel (test build only)
+        jsr base_test
+base_test_done:
+        nop
+.endif
 frontend:
 .ifdef QUICKSTART
         ; test build (tools/build.py --quick): skip the menus. Defaults: Slayer,
@@ -71,7 +102,6 @@ frontend:
         sta cfg_humans
         sta cfg_shields
         sta cfg_tracker
-        sta cfg_allwpn       ; All Weapons on by default
         lda #3
         sta cfg_bots
         sta cfg_sens
@@ -96,6 +126,7 @@ frontend:
         BANK_A000 #4
         jsr ui_frontend
 .endif
+        BANK_A000 #1
         jsr apply_cfg
 
 start_match:
@@ -133,6 +164,87 @@ start_match:
 
 ; Pause (Start, either player): match scoreboard until Start is pressed again,
 ; then the gameplay display comes back exactly as at the start of the match.
+.ifdef LIVE_OVERVIEW
+; Called from the loading-map display's bank. World simulation stays live.
+overview_tick:
+        jsr look_apply
+        lda nmi_count
+        sec
+        sbc OM_LAST
+        clc
+        adc OM_ACC
+        sta OM_ACC
+        lda nmi_count
+        sta OM_LAST
+        ldx #1
+@input:
+        lda pad_held,x
+        and #<~(BTN_SELECT|BTN_START)
+        sta tick_pad,x
+        lda pad_new,x
+        and #<~(BTN_SELECT|BTN_START)
+        sta tick_edge,x
+        lda pad_ext,x
+        sta tick_ext,x
+        lda pad_xnew,x
+        sta tick_xedge,x
+        lda #0
+        sta pad_new,x
+        sta pad_xnew,x
+        dex
+        bpl @input
+        lda #0
+        sta nticks
+@tick:
+        lda OM_ACC
+        cmp #2
+        bcc @done
+        sec
+        sbc #2
+        sta OM_ACC
+        inc nticks
+        BANK_A000 #3
+        jsr bots_think
+        BANK_A000 #1
+        jsr game_tick
+        BANK_A000 #13
+        jsr proj_update
+        lda #0
+        sta tick_edge
+        sta tick_edge+1
+        sta tick_xedge
+        sta tick_xedge+1
+        lda nticks
+        cmp #4
+        bcc @tick
+        lda #0
+        sta OM_ACC
+@done:
+        BANK_A000 #47
+        rts
+
+overview_match:
+        txa
+        pha
+        jsr game_display_end
+        jsr ppu_off
+        pla
+        sta OM_VIEWER
+        ldx #1
+        lda #0
+@radial_clear:
+        sta rad_on,x
+        sta rad_dir,x
+        sta a_stimer,x
+        dex
+        bpl @radial_clear
+        BANK_A000 #47
+        jsr ui_overview
+        BANK_A000 #0
+        jsr compose_reset
+        jmp match_display
+.endif
+
 pause_match:
         lda #SFX_CONFIRM
         jsr sfx_play
@@ -149,39 +261,11 @@ match_display:
         sta pal_dirty
         jsr clear_nametables
         jsr hud_init
-        ; CHR: HUD font, combo tiles, sprite banks
-        lda #CHR_HUD
-        sta disp_chr+0
-        sta job_chr+0
-        lda #CHR_HUD+2
-        sta disp_chr+1
-        sta job_chr+1
-        lda #CHR_COMBO
-        sta disp_chr+2
-        sta job_chr+2
-        lda #CHR_COMBO+2
-        sta disp_chr+3
-        sta job_chr+3
-        lda #ACTOR_PAGE
-        sta disp_sp
-        sta job_sp
-        lda #FX_PAGE
-        sta disp_sp+1
-        sta job_sp+1
-        lda #PICKUP_PAGE
-        sta disp_chr+5
-        sta job_chr+5
-        sta disp_chr+7
-        sta job_chr+7
-        sta disp_chr+6
-        sta job_chr+6
-        lda mode
-        cmp #2
-        beq :+
-        lda #186-35          ; single view: R3 switch IRQ latch (no switch: near the bottom)
-        sta disp_chr+7
-        sta job_chr+7
-:
+        BANK_A000 #0
+        jsr display_chr_setup
+        lda #0
+        sta a_tmr
+        sta a_tmr+1
         lda mode
         jsr game_display_begin
         lda #0               ; forget presses from before now (menus/boot/pause screen)
@@ -193,6 +277,9 @@ match_display:
         sta tick_edge+1
         sta tick_xedge
         sta tick_xedge+1
+.ifdef LIVE_OVERVIEW
+        sta overview_request
+.endif
         lda nmi_count
         sta last_nmi
         lda #2
@@ -200,6 +287,8 @@ match_display:
         rts
 
 frame:
+        jsr zap_frame
+        jsr look_apply
         ; ---- simulation: 30 Hz ticks for the NMIs since last frame ----
         lda nmi_count
         sec
@@ -232,6 +321,17 @@ frame:
         ora #BTN_START
         sta tick_edge
 :       ; Start pauses (either player): scoreboard screen until Start again
+.ifdef LIVE_OVERVIEW
+        lda overview_request
+        beq :+
+        tax
+        dex
+        lda #0
+        sta overview_request
+        jsr overview_match
+        jmp @np
+:
+.endif
         lda tick_edge
         ora tick_edge+1
         and #BTN_START
@@ -346,7 +446,9 @@ frame:
         sta job_chr+5
         sta job_chr+6
 :       jmp @attrs
-@split: lda #12
+@split: lda #$80
+        sta oam_lim
+        lda #12
         sta v_half
         ldx #0
         jsr view_one
@@ -370,7 +472,8 @@ frame:
         sta job_chr+4
         lda #RADIAL_PLATES_PAGE
         sta job_chr+5
-:       lda #12
+:       jsr oam_next_view
+        lda #12
         sta v_row0
         lda #1
         sta v_view
@@ -402,6 +505,16 @@ frame:
         BANK_A000 #0
         lda mode
         jsr build_attrs
+        jsr render_skies
+.ifdef BASE_LOD_GAME
+        lda map_id
+        cmp #10
+        bne :+
+        BANK_A000 #46
+        jsr base_lod_patch_attrs
+        BANK_A000 #0
+:
+.endif
         jsr hud_update
         jsr update_weapon_pals
         ldy oam_pg
@@ -434,7 +547,9 @@ end_match:
         jmp frontend
 
 ; game_cfg (front end) -> engine settings
+.segment "BANK01"          ; setup code only runs with gameplay logic mapped
 apply_cfg:
+        jsr zap_apply
         lda cfg_map
         cmp #19
         bcc @m
@@ -447,8 +562,11 @@ apply_cfg:
 @t:     sta gm_type
         lda cfg_teams
         sta gm_teams
-        lda cfg_allwpn       ; All Weapons (humans carry every map weapon)
-        sta aw_on
+        lda cfg_allwpn       ; 0 normal, 1 full-ROM map cycle, 2 sandbox
+        cmp #3
+        bcc :+
+        lda #0               ; invalid external configuration fails to normal
+:       sta aw_on
         lda cfg_rumble       ; SNES rumble pads (experimental), per player profile
         and #3
         sta rum_lvl
@@ -558,6 +676,7 @@ apply_teams:
 @r:     rts
 
 ; Render the view of actor X (renderer bank mapped here).
+.segment "CODE"
 view_one:
         stx ov_cam
         BANK_A000 #0
@@ -583,7 +702,11 @@ view_one:
         beq @nd
 @dead:  jsr death_cam
         ldx ov_cam
-@nd:    lda mode             ; burned: Marathon 2's orange fade, as PPU red
+@nd:    cpx #2
+        bcs :+
+        lda cam_ang
+        sta sky_camera,x     ; includes the orbiting death-camera direction
+:       lda mode             ; burned: Marathon 2's orange fade, as PPU red
         cmp #1               ; emphasis over the whole screen (single view only,
         bne @nt              ; split shares one PPUMASK)
         cpx #2
@@ -602,11 +725,35 @@ view_one:
 @z:     lda zoom_shift,y
         sta cam_zoom
         sta ov_zoom
+.ifdef BASE_LOD_GAME
+        lda map_id
+        cmp #10
+        bne @classic
+        jsr render_occlusion
+@free0: ldx #0
+        jsr buffer_free
+        beq @free0
+@free1: ldx #1
+        jsr buffer_free
+        beq @free1
+        jsr compose_reset
+        BANK_A000 #46
+        jsr base_lod_hide_grid
+        BANK_A000 #0
+        jsr render_filtered_view
+        BANK_A000 #46
+        jsr base_lod_restore_grid
+        jsr base_lod_view
+        BANK_A000 #0
+        rts
+@classic:
+.endif
         jmp render_view
 
 ; CE death cam for dead human X: the camera backs away from the body in
 ; quarter-cell steps (up to 3 cells, stopping before a wall) while slowly
 ; circling it, so the player sees their own body (oam.s draws it).
+.segment "BANK00"          ; view_one has the renderer mapped for this call
 death_cam:
         lda dcam_t,x
         cmp #64
@@ -672,10 +819,14 @@ death_cam:
 
 ; First-person weapon palettes: player 1 -> SP0/SP1, player 2 -> split_pal
 ; (loaded mid-frame at the split).
+.segment "CODE"
 update_weapon_pals:
         ; written per staging buffer and applied when that frame is flipped on
         ; screen (system.s), so the palette always matches the frame's sprites
         BANK_A000 #2
+        jmp update_weapon_pals_banked
+.segment "BANK02"          ; palettes and pointer tables already live in this bank
+update_weapon_pals_banked:
         lda rbuf
         beq :+
         lda #14
@@ -766,6 +917,7 @@ wpal_ptr:
 radial_pals: .byte $0F, $21, $01, $3C, $0F, $30, $2C, $01
 
 ; One queued announcer line per frame (the DMC channel is shared).
+.segment "CODE"
 play_announcer:
         lda announce
         cmp #$FF
@@ -774,3 +926,128 @@ play_announcer:
         lda #$FF
         sta announce
 @r:     rts
+
+; Optical probing only runs in the one-player scheme. Wait until the last
+; rendered target list is visible before freezing that view for the light test.
+zap_frame:
+        lda zap_active
+        bne :+
+        rts
+:
+        lda #0
+        sta zap_repeat_request
+        lda zap_charge_hold
+        beq @normal
+        lda a_flags
+        bpl @dropcharge
+        lda a_reload
+        ora a_carry
+        ora rad_on
+        bne @dropcharge
+        lda a_w0
+        cmp #W_PPISTOL
+        bne @dropcharge
+        lda a_mag0
+        cmp #CHG_DRAIN
+        bcc @dropcharge
+        lda zap_edge
+        and #2
+        bne @release
+        lda zap_raw
+        bne @hold
+@release:
+        lda a_charge
+        cmp #PP_CHARGE_TICKS
+        bcc @dropcharge
+        lda #2               ; release probes again at the current target
+        sta zap_repeat_request
+        jmp @request
+@hold:  rts
+@dropcharge:
+        lda #0
+        sta zap_charge_hold
+        lda a_w0
+        cmp #W_PPISTOL
+        bne @normal
+        lda #0
+        sta a_charge         ; blocked/short charges cannot fire on cancellation
+        sta zap_edge
+        rts
+@normal:
+        lda zap_edge
+        and #1
+        bne @request
+        sta zap_edge         ; discard a release unrelated to an optical charge
+        lda zap_raw
+        bne :+
+        rts
+:
+        BANK_A000 #1
+        ldx #0
+        ldy a_w0
+        jsr weapon_auto
+        bne :+
+        rts                  ; semi-auto still needs a new trigger pull
+:
+        lda #1
+        sta zap_repeat_request
+@request:
+        lda a_flags
+        bmi :+
+        jmp @cancel
+:
+        lda a_reload
+        ora a_carry
+        ora rad_on
+        bne @cancel
+        lda a_mag0
+        beq @cancel          ; no stale queued shot after empty/reload/menu states
+        lda a_cool
+        bne @r               ; short weapon cadence can retain one pending pull
+        lda zap_ready
+        beq @r
+        ; A press during cooldown stays queued until the weapon can fire.
+        lda #0
+        sta zap_edge
+@wait:  ldx #0
+        jsr buffer_free
+        beq @wait
+        ldx #1
+        jsr buffer_free
+        beq @wait
+        lda zap_repeat_request
+        cmp #1
+        bne :+
+        lda zap_raw
+        beq @r               ; release during the upload wait cancels a repeat
+:
+        jsr game_display_end
+        BANK_A000 #34
+        jsr zap_probe
+        BANK_A000 #0
+        jsr compose_reset
+        jsr match_display
+        lda zap_repeat_request
+        cmp #2
+        beq @charged
+        lda #1
+        sta zap_shot
+        lda a_w0
+        cmp #W_PPISTOL
+        bne @r
+        lda zap_raw
+        beq @r
+        lda #1
+        sta zap_charge_hold
+@r:     rts
+@charged:
+        lda #0
+        sta zap_charge_hold
+        lda #2
+        sta zap_shot
+        rts
+@cancel:
+        lda #0
+        sta zap_edge
+        sta zap_charge_hold
+        rts

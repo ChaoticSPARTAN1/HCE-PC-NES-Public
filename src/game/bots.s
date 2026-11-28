@@ -41,7 +41,9 @@ b_err:   .res MAX_ACT  ; current aim error
 b_strafe:.res MAX_ACT  ; strafe timer (bit 7 = direction)
 b_dir:   .res MAX_ACT  ; detour offset while steering around walls
 b_dtmr:  .res MAX_ACT
-b_lx:    .res MAX_ACT  ; last cell for stuck detection
+; Only actors 2..MAX_ACT-1 use these arrays; index with actor-2 to fit WRAM.
+b_lx:    .res MAX_ACT-2 ; last cell for stuck detection (both axes, not a hash)
+b_ly:    .res MAX_ACT-2
 b_stuck: .res MAX_ACT
 b_goal:  .res MAX_ACT  ; roaming goal: actor, or $80 | item slot
 b_want:  .res MAX_ACT  ; last planned heading
@@ -420,10 +422,13 @@ roam:
         ora #INP_FWD
         sta inp
 @nomove:
-        ; stuck detection: same cell for 2 s while trying to move
+        ; Same cell for 45 plans (~6 s). An XOR aliases diagonal motion
+        ; and transposed cells, falsely restarting home recovery mid-route.
         lda a_xh,x
-        eor a_yh,x
-        cmp b_lx,x
+        cmp b_lx-2,x
+        bne @moved
+        lda a_yh,x
+        cmp b_ly-2,x
         bne @moved
         inc b_stuck,x
         lda b_stuck,x
@@ -438,7 +443,10 @@ roam:
         sta b_dir,x
         lda #40
         sta b_dtmr,x
-@moved: sta b_lx,x
+@moved: lda a_xh,x
+        sta b_lx-2,x
+        lda a_yh,x
+        sta b_ly-2,x
         lda #0
         sta b_stuck,x
 @fin:   jmp finish

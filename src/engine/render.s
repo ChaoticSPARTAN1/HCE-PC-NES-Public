@@ -15,7 +15,10 @@
 .import map_scale_k, attr_dirty
 .import hh_lo_tab, hh_hi_tab, nibswap, mul8, mul8x16
 
-.export render_view, build_attrs, render_set_scale, draw_tracker, compose_reset
+.export render_view, build_attrs, render_set_scale, compose_reset, render_skies
+.ifdef BASE_LOD_GAME
+.export render_occlusion,render_filtered_view
+.endif
 .exportzp cam_x, cam_y, cam_ang, v_half, v_row0, v_stage_hi, v_view, cam_zoom, cam_frac
 .export ray_hh, view_hue, map_styles
 
@@ -99,6 +102,7 @@ compose_reset:
         bpl @l
         rts
 
+; Legacy unused tracker helper (the active radar is in the HUD bank).
 ; Motion tracker disc in the bottom-left of the current view (call after
 ; render_view). Single view: 4x4 tiles, split: 3x3. The bottom half of each
 ; view is stored mirrored in staging, hence the descending row offsets.
@@ -218,6 +222,9 @@ fold:
 
 ; ---------------------------------------------------------------------------
 render_view:
+.ifdef BASE_LOD_GAME
+        jsr render_occlusion
+.else
         ; camera facing in 1024ths: (cam_ang:cam_frac) >> 6
         lda cam_frac
         rol a
@@ -239,10 +246,47 @@ render_view:
         lsr a
         sta cam10+1
         jsr cast_rays
+.endif
+.ifdef BASE_LOD_GAME
+render_finish:
+.endif
         jsr mark_edges
         jsr finalize_rays
         jsr compose
         jmp view_hues
+.ifdef BASE_LOD_GAME
+; Original collision-grid ray heights for sprites, before visual-only filtering.
+render_occlusion:
+        lda #0
+        sta ray_filter
+        lda cam_frac
+        rol a
+        rol a
+        rol a
+        and #3
+        sta tmp0
+        lda cam_ang
+        asl a
+        asl a
+        ora tmp0
+        sta cam10
+        lda cam_ang
+        lsr a
+        lsr a
+        lsr a
+        lsr a
+        lsr a
+        lsr a
+        sta cam10+1
+        jmp cast_rays
+; The only visual grid changes are bounded metal walls. Original non-metal
+; ray hits remain valid; update the metal hits and their affected interpolation.
+render_filtered_view:
+        lda #1
+        sta ray_filter
+        jsr cast_rays
+        jmp render_finish
+.endif
 
 ; ---------------------------------------------------------------------------
 cast_rays:
@@ -310,6 +354,15 @@ cast_rays:
 ; neighbours hit similar walls (same colour, height within 2), else cast.
 fill_or_cast:
         stx ray_i
+.ifdef BASE_LOD_GAME
+        lda ray_filter
+        beq :+
+        lda ray_hue,x
+        and #1
+        bne :+
+        rts
+:
+.endif
         txa
         sec
         sbc sub_d
@@ -460,6 +513,16 @@ yok:    lda sdy
 
 ; Cast ray ray_i: fills ray_hh / ray_w / ray_hue / ray_key.
 cast_one:
+.ifdef BASE_LOD_GAME
+        lda ray_filter
+        beq :+
+        ldx ray_i
+        lda ray_hue,x
+        and #1
+        bne :+
+        rts
+:
+.endif
         ; ray angle (1024ths of a turn) = camera + perspective-correct offset
         ; of this column for the current zoom (Xbox CE: 70 deg horizontal FOV)
         ldy ray_i
@@ -930,7 +993,7 @@ compose:
         lda tmp1
         sta (ptr2),y
         pla
-        tay
+        ldy #0               ; repaint sky: the previous frame may contain a ring
         lda tkl
         cmp tkr
         bcc @lless
@@ -1154,6 +1217,9 @@ nib:   .res 5
 .segment "WBSS2"
 ray_u: .res RAYS       ; texture coordinate across the hit face (0-255)
 cam10: .res 2          ; camera facing, 1024ths of a turn
+.ifdef BASE_LOD_GAME
+ray_filter: .res 1
+.endif
 
 .segment "WBSS"
 nibh:  .res 5
@@ -1161,6 +1227,7 @@ rt_lo: .res 8
 rt_hi: .res 8
 
 .segment "BANK00"
+.include "sky.inc"
 ; quadrant rows 2ay (low nibble) / 2ay+1 (high nibble)
 ; single: qr0-1 HUD, qr2-6 sky, qr7-11 ground, qr12-14 HUD band
 attr_rows_single: .byte $00, $11, $11, $21, $22, $22, $00, $00

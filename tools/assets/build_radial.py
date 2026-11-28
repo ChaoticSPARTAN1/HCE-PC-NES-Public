@@ -14,6 +14,7 @@ bright plate, dark glyph).
 """
 import math
 import pathlib
+import sys
 
 from PIL import Image, ImageDraw
 
@@ -208,6 +209,11 @@ def main():
                     if (c1 + i) * 8 + x < preview.width:
                         pp[(c1 + i) * 8 + x, 20 + y] = pal[c[y][x]]
         c1 += len(cells)
+    if '--overview' in sys.argv:
+        cells,w=label_cells('START MAP')
+        inc += [f'RADIAL_MAP_LABEL = {c1}',f'RADIAL_MAP_CELLS = {len(cells)}',f'RADIAL_MAP_WIDTH = {w}']
+        for i,c in enumerate(cells): page1[(c1+i)*32:(c1+i+1)*32]=cell_bytes(c)
+        c1+=len(cells)
     assert c1 <= 32, c1
     OUT.write_bytes(bytes(page0 + page1))
     inc += [f"RADIAL_DOT = {dot_cell}",

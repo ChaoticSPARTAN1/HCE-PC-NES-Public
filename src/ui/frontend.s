@@ -3,6 +3,7 @@
 ; BANK_A000 #4 / jsr ui_frontend or ui_postgame). Long texts live in BANK06,
 ; background nametables / sprite pictures in BANK07 (read through UIFIXED).
 .include "uihdr.inc"
+.include "zapper.inc"
 .import a_kills, a_deaths, a_score, a_team, a_flags, team_score, gm_winner
 .import init_pregame, upd_pregame, init_postgame, upd_postgame
 .import init_options, upd_options, init_keyboard, upd_keyboard, init_edittype, upd_edittype
@@ -34,7 +35,7 @@ cfg_p2_team:     .res 1
 cfg_shields:     .res 1   ; 1 on
 cfg_tracker:     .res 1   ; 1 motion tracker shows other players
 cfg_weapons:     .res 1   ; CE weapon set 0 Normal,1 Pistols,2 Rifles,3 Plasma,4 Sniper,5 No sniping,6 Rockets,7 Shotguns,8 Short range,9 Human
-cfg_controls:    .res 1   ; P1 button settings 0 default, 1 southpaw
+cfg_controls:    .res 1   ; P1 bit0 southpaw, bit4 optional pistol held fire
 cfg_sens:        .res 1   ; P1 look sensitivity 1-10
 cfg_p2_controls: .res 1
 cfg_p2_sens:     .res 1
@@ -99,7 +100,12 @@ ui_loop:
         bne @leave
         jsr frame_end
         jmp ui_loop
-@leave: jsr fade_out
+@leave:
+.ifdef SOURCE_MENU_AUDIO
+        .import source_menu_stop
+        jsr source_menu_stop     ; release R6/DMC IRQ before gameplay/MMC3/Zapper
+.endif
+        jsr fade_out
         jsr ppu_off
         jsr clear_oam
         jsr wait_nmi
@@ -272,7 +278,7 @@ save_load:
         sta st_map
         lda #3
         sta st_bots
-        lda #1
+        lda #1 | ST_AW_OFF       ; fresh save: normal two-slot inventory
         sta st_skill
         lda #0
         sta st_team1
@@ -295,8 +301,12 @@ sanitize:
         lda #3
         sta st_bots
 :       lda st_skill
-        and #3 | ST_AW_OFF        ; bot skill + ALL WEAPONS off flag
-        sta st_skill
+        and #3 | ST_AW_MASK       ; preserve legacy ON/OFF and bot skill
+        cmp #ST_AW_MASK
+        bcc :+
+        and #3                   ; invalid $C0 encoding -> normal
+        ora #ST_AW_OFF
+:       sta st_skill
         lda st_team1
         and #1
         sta st_team1
@@ -980,8 +990,8 @@ PANEL_TXT: .byte 2, 18
 init_join:
         lda #1
         jsr bg_load
-        lda #<s_hdr_split
-        ldx #>s_hdr_split
+        lda #<s_hdr_local
+        ldx #>s_hdr_local
         jsr header
         lda #0
 @p:     pha
@@ -1049,7 +1059,25 @@ join_panel:
         ldy #14
         jsr join_small
         jmp join_pal_all
-@out:   lda #<s_press_a_join
+@out:   lda join_pl
+        beq @padout
+        lda zap_device
+        beq @padout
+        lda #<s_join_zapper
+        ldx #>s_join_zapper
+        ldy #11
+        jsr join_small
+        lda #<s_join_aim
+        ldx #>s_join_aim
+        ldy #14
+        jsr join_small
+        lda #<s_join_lobby
+        ldx #>s_join_lobby
+        ldy #17
+        jsr join_small
+        jmp join_pal_all
+@padout:
+        lda #<s_press_a_join
         ldx #>s_press_a_join
         ldy #12
         jsr join_small
@@ -1125,6 +1153,21 @@ join_bc0: .byte 1, 9
 join_bc1: .byte 6, 14
 
 upd_join:
+        lda zap_device
+        beq :+
+        lda st_jst+1
+        beq :+
+        lda #0
+        sta st_jst+1
+        lda #1
+        jsr join_panel
+:       lda zap_device
+        cmp zap_menu_device
+        beq :+
+        sta zap_menu_device
+        lda #1
+        jsr join_panel
+:
         lda #0
         jsr join_input
         lda #1
@@ -1439,7 +1482,7 @@ s_multiplayer:  .byte "MULTIPLAYER", 0
 s_settings:     .byte "SETTINGS", 0
 s_demos:        .byte "GAME DEMOS", 0
 s_coop:         .byte "COOPERATIVE PLAY", 0
-s_split:        .byte "SPLIT SCREEN", 0
+s_split:        .byte "LOCAL PLAY", 0
 s_syslink:      .byte "SYSTEM LINK PLAY", 0
 s_editgt:       .byte "EDIT GAMETYPES", 0
 s_player_setup: .byte "PLAYER SETUP", 0
@@ -1480,3 +1523,7 @@ s_al_discard:   .byte "DO YOU REALLY WANT TO", $0A, "BACK OUT WITHOUT", $0A, "SA
 s_al_delete:    .byte "ARE YOU SURE YOU WISH", $0A, "TO DELETE THIS", $0A, "GAMETYPE? ALL YOUR", $0A, "SETTINGS WILL BE LOST.", 0
 s_al_teams:     .byte "YOU MUST FORM 2 TEAMS", 0
 s_al_noname:    .byte "SORRY, YOU CAN'T", $0A, "CREATE A SAVED GAME", $0A, "FILE WITH AN EMPTY", $0A, "NAME.", 0
+
+s_join_zapper: .byte "ZAPPER",0
+s_join_aim: .byte "P1 AIMING",0
+s_join_lobby: .byte "INPUT: LOBBY",0

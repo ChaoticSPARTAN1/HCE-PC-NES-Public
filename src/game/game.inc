@@ -48,6 +48,7 @@ P_FUELROD = 5
 P_FLAME = 6
 P_EXPLODE = 7          ; explosion animation (not a moving projectile)
 P_CHARGED = 8          ; overcharged plasma pistol bolt (tracks, drains shields)
+WPOSE_VENT = $02       ; low pose bit: cooling after an overheat / charged shot
 
 SHIELD_MAX = 75
 HEALTH_MAX = 75
@@ -72,3 +73,5 @@ GT_RACE = 4
 .global kill_msg, kill_msg_tmr, announce
 
 .endif
+
+.global fp_fire_pending

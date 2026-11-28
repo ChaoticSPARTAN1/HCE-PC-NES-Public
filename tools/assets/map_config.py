@@ -36,7 +36,7 @@ MAPS = [
          cell=0.45, rot=0, pal=(0x31, 0x10, 0x22, 0x12, 0x2C, 0x1C), indoor=True,
          notes='Two storeys. Ground floor kept; the upper floor and bridges are dropped.'),
     dict(id=5, cache='hangemhigh', name="HANG 'EM HIGH", desc='TOMBSTONES AND HIGH LEDGES',
-         cell=0.62, rot=0, pal=(0x02, 0x08, 0x27, 0x17, 0x2A, 0x1A), indoor=True,
+         cell=0.62, rot=0, pal=(0x21, 0x00, 0x10, 0x00, 0x20, 0x10), indoor=True,
          notes='Pit floor with tombstones kept; the high walkways along the walls are dropped.'),
     dict(id=6, cache='chillout', name='CHILL OUT', desc='COMPACT ARENA, FAST KILLS',
          cell=0.50, rot=0, pal=(0x0C, 0x01, 0x2C, 0x1C, 0x25, 0x15), indoor=True,

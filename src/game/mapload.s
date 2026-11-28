@@ -95,6 +95,18 @@ load_map:
         inx
         cpx #16
         bne @pal
+.ifdef BASE_LOD_GAME
+        lda map_id
+        cmp #10
+        bne :+
+        lda #$10
+        sta pal_buffer+10
+        sta pal_buffer+14
+        lda #$2D
+        sta pal_buffer+11
+        sta pal_buffer+15
+:
+.endif
         lda (ptr0),y         ; style_count
         sta tmp0
         iny

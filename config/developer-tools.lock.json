@@ -1,0 +1,138 @@
+{
+  "cc65": {
+    "url": "https://codeload.github.com/cc65/cc65/zip/8d86ca7e7ed15300cc4bfaba61a40a3d00f3114d",
+    "sha256": "dfe97d9ab37cb5b606043cd6e08017bdce1d0fbf8a2735765402093e2c6c4ef0",
+    "size": 5533547
+  },
+  "layouts": {
+    "url": "https://codeload.github.com/SnowyMouse/invader/zip/696830ff80af227e84e7237c2ef26eb2301ed110",
+    "sha256": "018e197e983ce5e39df6e5f4c26b736dbf10256fa766109a3de9b18bede6a7a3",
+    "size": 2684979
+  },
+  "converter_archive": {
+    "url": "https://github.com/JackTulli/halo-64/releases/download/v0.6.6/Halo64RomBuilder.zip",
+    "size": 98449540,
+    "members": {
+      "invader-bludgeon.exe": {
+        "offset": 17517111,
+        "compressed": 4561058,
+        "size": 13600256
+      },
+      "invader-build.exe": {
+        "offset": 22078260,
+        "compressed": 5241630,
+        "size": 17682432
+      },
+      "invader-convert.exe": {
+        "offset": 27319983,
+        "compressed": 4563913,
+        "size": 13612544
+      },
+      "invader-edit.exe": {
+        "offset": 31883986,
+        "compressed": 4614964,
+        "size": 13727744
+      },
+      "invader-extract.exe": {
+        "offset": 36499043,
+        "compressed": 5142568,
+        "size": 15033344
+      },
+      "invader-refactor.exe": {
+        "offset": 41641705,
+        "compressed": 4582922,
+        "size": 13649408
+      },
+      "invader-sound.exe": {
+        "offset": 46224718,
+        "compressed": 5939300,
+        "size": 15180288
+      },
+      "ogg2wav.exe": {
+        "offset": 52164103,
+        "compressed": 50458,
+        "size": 89600
+      }
+    }
+  },
+  "wheels": [
+    {
+      "filename": "numpy-2.4.4-cp312-cp312-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/2d/5b/e1deebf88ff431b01b7406ca3583ab2bbb90972bbe1c568732e49c844f7e/numpy-2.4.4-cp312-cp312-win_amd64.whl",
+      "sha256": "b5f0362dc928a6ecd9db58868fca5e48485205e3855957bdedea308f8672ea4a",
+      "size": 12320584
+    },
+    {
+      "filename": "scipy-1.18.0-cp312-cp312-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/2b/54/9a9edb45345bd6744da5ddfb6628e5d5185920494c6a67ec45b6381004cb/scipy-1.18.0-cp312-cp312-win_amd64.whl",
+      "sha256": "71ccc8faa2dd16ac310233203474a8b5cb67f10dedd54a3116d34943f4b19132",
+      "size": 36597428
+    },
+    {
+      "filename": "pillow-12.1.1-cp312-cp312-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/3d/17/688626d192d7261bbbf98846fc98995726bddc2c945344b65bec3a29d731/pillow-12.1.1-cp312-cp312-win_amd64.whl",
+      "sha256": "21329ec8c96c6e979cd0dfd29406c40c1d52521a90544463057d2aaa937d66a6",
+      "size": 7033367
+    },
+    {
+      "filename": "ziglang-0.13.0-py3-none-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/e0/0c/66f4710aedf5544e15779ff9c6e770322986e15daf9299b1a4df0be19e09/ziglang-0.13.0-py3-none-win_amd64.whl",
+      "sha256": "b64b2aa936ebbfeecfbb2611df331a5474edebe1246b98c2f56d6ae4d58b71fc",
+      "size": 80418705
+    },
+    {
+      "filename": "contourpy-1.3.3-cp312-cp312-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/19/e8/6026ed58a64563186a9ee3f29f41261fd1828f527dd93d33b60feca63352/contourpy-1.3.3-cp312-cp312-win_amd64.whl",
+      "sha256": "8153b8bfc11e1e4d75bcb0bff1db232f9e10b274e0929de9d608027e0d34ff8b",
+      "size": 226567
+    },
+    {
+      "filename": "cycler-0.12.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/e7/05/c19819d5e3d95294a6f5947fb9b9629efb316b96de511b418c53d245aae6/cycler-0.12.1-py3-none-any.whl",
+      "sha256": "85cef7cff222d8644161529808465972e51340599459b8ac3ccbac5a854e0d30",
+      "size": 8321
+    },
+    {
+      "filename": "fonttools-4.63.0-cp312-cp312-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/87/36/cccb9bc2a6ab63d1b2980374f0dca72ce95ae267c9b4cfe77455bb70d0d4/fonttools-4.63.0-cp312-cp312-win_amd64.whl",
+      "sha256": "59ac449f8cca9b4ffa08d2e7bbadad87ce710d69d1eda5c3c1ce579baa987272",
+      "size": 2343211
+    },
+    {
+      "filename": "kiwisolver-1.5.0-cp312-cp312-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/ad/cf/0348374369ca588f8fe9c338fae49fa4e16eeb10ffb3d012f23a54578a9e/kiwisolver-1.5.0-cp312-cp312-win_amd64.whl",
+      "sha256": "f18c2d9782259a6dc132fdc7a63c168cbc74b35284b6d75c673958982a378384",
+      "size": 73569
+    },
+    {
+      "filename": "matplotlib-3.11.0-cp312-cp312-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/e5/2f/a58a4443a4d052a4ea77557478336aefc26c7981f6408d37adba763aa758/matplotlib-3.11.0-cp312-cp312-win_amd64.whl",
+      "sha256": "ac6f1ef39f3d0f9e2463303013094992cdbe0f85f43bc54155bc472b2042768e",
+      "size": 9329528
+    },
+    {
+      "filename": "packaging-26.2-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/df/b2/87e62e8c3e2f4b32e5fe99e0b86d576da1312593b39f47d8ceef365e95ed/packaging-26.2-py3-none-any.whl",
+      "sha256": "5fc45236b9446107ff2415ce77c807cee2862cb6fac22b8a73826d0693b0980e",
+      "size": 100195
+    },
+    {
+      "filename": "pyparsing-3.3.2-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/10/bd/c038d7cc38edc1aa5bf91ab8068b63d4308c66c4c8bb3cbba7dfbc049f9c/pyparsing-3.3.2-py3-none-any.whl",
+      "sha256": "850ba148bd908d7e2411587e247a1e4f0327839c40e2e5e6d05a007ecc69911d",
+      "size": 122781
+    },
+    {
+      "filename": "python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/ec/57/56b9bcc3c9c6a792fcbaf139543cee77261f3651ca9da0c93f5c1221264b/python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+      "sha256": "a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427",
+      "size": 229892
+    },
+    {
+      "filename": "six-1.17.0-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl",
+      "sha256": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274",
+      "size": 11050
+    }
+  ]
+}

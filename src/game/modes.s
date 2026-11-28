@@ -5,7 +5,7 @@
 .include "game.inc"
 .include "ids.inc"
 
-.import flag_pos, ball_x, ball_y, hill_x, hill_y, cell_value
+.import flag_pos, ball_x, ball_y, hill_x, hill_y, cell_value, objective_contact
 .export mode_init, mode_tick
 .export flag_st, flag_x, flag_y, flag_car, ball_st, ball_px, ball_py, ball_car
 
@@ -104,6 +104,24 @@ near_cell:
         cmp #3
 @no:    rts
 
+; Keep the existing adaptation's contact envelope (not an exact Halo pickup
+; radius), then require geometry contact. Stack holds the point across the
+; cheap range gate; X remains the actor. Oddball/KOTH contracts are unchanged.
+ctf_contact:
+        pha
+        tya
+        pha
+        tsx
+        lda $0102,x
+        ldx ma
+        jsr near_cell
+        pla
+        tay
+        pla
+        bcs @no
+        jmp objective_contact
+@no:    rts
+
 ; Flag Y back to its stand.
 flag_home:
         lda #0
@@ -129,7 +147,8 @@ ctf_tick:
         sta flag_x,y
         lda a_yh,x
         sta flag_y,y
-@nc:    cmp #2
+@nc:    lda flag_st,y        ; A may hold the carrier's row, not flag state
+        cmp #2
         bne @nt
         lda gm_sec
         bne @nt
@@ -162,7 +181,7 @@ ctf_tick:
         lda flag_y,y
         tay
         pla
-        jsr near_cell
+        jsr ctf_contact
         bcs @own
         ldy menemy
         lda #1
@@ -187,7 +206,7 @@ ctf_tick:
         lda flag_y,y
         tay
         pla
-        jsr near_cell
+        jsr ctf_contact
         bcs @cap
         ldy mteam
         jsr flag_home
@@ -210,7 +229,7 @@ ctf_tick:
         pla
         tay
         lda tmp0
-        jsr near_cell
+        jsr ctf_contact
         bcs @next
         ldy mteam
         lda team_score,y

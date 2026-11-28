@@ -3,6 +3,7 @@
 .include "../core/engine.inc"
 .include "game.inc"
 .include "ids.inc"
+.include "zapper.inc"
 
 .import rumble_kick, fire_tint
 .import sfx_play, dmc_play, dist16, gcos8, gsin8, mul8, rand8
@@ -347,7 +348,27 @@ spawn_proj:
         lda a_yh,x
         sta p_yh,y
         lda a_ang,x
-        clc
+        cpx #0
+        bne :+
+        pha
+        lda zap_active
+        beq @padangle
+        lda zap_firing
+        beq @padangle
+        lda tmp0
+        cmp #P_FRAG
+        beq @padangle
+        cmp #P_PGREN
+        beq @padangle
+        lda zap_target
+        cmp #MAX_ACT
+        bcs @padangle
+        pla
+        lda zap_angle
+        jmp :+
+@padangle:
+        pla
+:       clc
         adc tmp6
         sta p_ang,y
         sty tmp1

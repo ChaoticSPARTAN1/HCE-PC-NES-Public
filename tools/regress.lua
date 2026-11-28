@@ -31,6 +31,29 @@ local function on() return frames + 1 >= t1 and frames + 1 <= t2 end
 local tl = io.open(out .. "/trace.txt", "w")
 local wl = io.open(out .. "/watch.txt", "w")
 local ol = io.open(out .. "/oam.txt", "w")
+local oc = io.open(out .. "/oamchk.txt", "w")
+-- Snapshot the actual DMA source and destination rotation, rather than a page
+-- pointer which can change on a later upload flip. Attribute bits 2..4 are absent.
+local expected, oamaddr = nil, 0
+emu.addMemoryCallback(function(_, value) oamaddr = value end,
+  emu.callbackType.write, 0x2003, 0x2003)
+emu.addMemoryCallback(function(_, page)
+  expected = {}
+  for i = 0, 255 do
+    expected[(i + oamaddr) & 255] = emu.read(page * 256 + i, emu.memType.nesDebug)
+  end
+end, emu.callbackType.write, 0x4014, 0x4014)
+emu.addMemoryCallback(function()
+  if on() and expected then
+    local n = 0
+    for i = 0, 255 do
+      local a, b = emu.read(i, emu.memType.nesSpriteRam), expected[i]
+      if (i & 3) == 2 then a = a & 0xE3; b = b & 0xE3 end
+      if a ~= b then n = n + 1 end
+    end
+    oc:write(string.format("%d %d\n", frames + 1, n))
+  end
+end, emu.callbackType.exec, tonumber(os.getenv("OAMCHK"), 16))
 
 emu.addEventCallback(function()
   for p = 0, 1 do
@@ -64,6 +87,25 @@ for a, nm in string.gmatch(os.getenv("TRACE") or "", "(%x+)=([%w_]+)") do
     end
   end, emu.callbackType.exec, tonumber(a, 16))
 end
+local function chaseTarget()
+  if not chase or frames < holdf then return end
+  local function rd(a, i) return emu.read(a + i, emu.memType.nesDebug) end
+  local b = chase.bot
+  if rd(chase.fl, b) < 0x80 then return end
+  local ang = rd(chase.ang, 0) * 2 * math.pi / 256
+  local x = rd(chase.xh, 0) * 256 + rd(chase.xl, 0) + math.floor(chase.dist * math.cos(ang))
+  local y = rd(chase.yh, 0) * 256 + rd(chase.yl, 0) + math.floor(chase.dist * math.sin(ang))
+  emu.write(chase.xh + b, (x >> 8) & 255, emu.memType.nesDebug); emu.write(chase.xl + b, x & 255, emu.memType.nesDebug)
+  emu.write(chase.yh + b, (y >> 8) & 255, emu.memType.nesDebug); emu.write(chase.yl + b, y & 255, emu.memType.nesDebug)
+end
+if chase and (os.getenv('CHASEPC') or '') ~= '' then
+  emu.addMemoryCallback(function()
+    -- Input-clock look and player movement may advance after the previous
+    -- picture. Align this synthetic target with the shooter at the actual
+    -- weapon action, so the soak exercises combat events instead of aim lag.
+    if emu.read(0xF6, emu.memType.nesDebug) == 1 and emu.getState()['cpu.x'] == 0 then chaseTarget() end
+  end, emu.callbackType.exec, tonumber(os.getenv('CHASEPC'), 16))
+end
 emu.addMemoryCallback(function(addr, val)
   if on() and addr == 0x2001 then
     local st = emu.getState()
@@ -75,17 +117,7 @@ emu.addEventCallback(function()
   frames = frames + 1
   if frames >= holdf then
     for _, h in ipairs(holds) do emu.write(h[1], h[2], emu.memType.nesDebug) end
-    if chase then   -- keep a living bot DIST (1/256 cell) in front of player 1
-      local function rd(a, i) return emu.read(a + i, emu.memType.nesDebug) end
-      local b = chase.bot
-      if rd(chase.fl, b) >= 0x80 then
-        local ang = rd(chase.ang, 0) * 2 * math.pi / 256
-        local x = rd(chase.xh, 0) * 256 + rd(chase.xl, 0) + math.floor(chase.dist * math.cos(ang))
-        local y = rd(chase.yh, 0) * 256 + rd(chase.yl, 0) + math.floor(chase.dist * math.sin(ang))
-        emu.write(chase.xh + b, (x >> 8) & 255, emu.memType.nesDebug); emu.write(chase.xl + b, x & 255, emu.memType.nesDebug)
-        emu.write(chase.yh + b, (y >> 8) & 255, emu.memType.nesDebug); emu.write(chase.yl + b, y & 255, emu.memType.nesDebug)
-      end
-    end
+    chaseTarget()
   end
   if on() then
     if #watch > 0 then
@@ -105,5 +137,5 @@ emu.addEventCallback(function()
   if frames >= s1 and frames <= s2 then
     local f = io.open(out .. "/f" .. frames .. ".png", "wb"); f:write(emu.takeScreenshot()); f:close()
   end
-  if frames >= endf then tl:close(); wl:close(); ol:close(); emu.stop(0) end
+  if frames >= endf then tl:close(); wl:close(); ol:close(); oc:close(); emu.stop(0) end
 end, emu.eventType.endFrame)

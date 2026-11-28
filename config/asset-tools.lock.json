@@ -1,0 +1,15 @@
+{
+  "schema": "halo-nes-asset-tools/1",
+  "p8_palette_sha256": "b354ed859af71a229e4f77afcec5c0fb6c0680e76a34c3a8f695057bbf90f801",
+  "cc65": {
+    "ca65.exe": "faf2cddc8be64a66f6f5a148eaf196a63fd2e64c4a64fe418b7ff9d63896f3c4",
+    "ld65.exe": "f06b5d4a0e056a50dceaf6d380d9ec2d52c6fa3bf497efe78c18916d7d5f016f"
+  },
+  "cc65_includes": {
+    "longbranch.mac": "a889044493e68f8e8f6f120cd3bd86b72d609a959e517183ed9aa106fa8d7432"
+  },
+  "reproducible_cc65": {
+    "ca65.exe": "7b43624c236d922de93b079b36eebbfe07c4082431132b6d197ca2de6e25b23f",
+    "ld65.exe": "47cadcc3c20ddff0e48b85d741f3679bb3095ddf7daed9779eab0770843cf6c5"
+  }
+}

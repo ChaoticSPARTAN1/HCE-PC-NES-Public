@@ -44,9 +44,17 @@ update_one:
         lda p_type,x
         cmp #P_EXPLODE
         bne @live
-        dec p_life,x
+        lda p_vy,x           ; bounded unseen-presentation grace; no new RAM
+        beq @expire
+        dec p_vy,x
+        lda p_vx,x           ; visible OAM was emitted at least once
+        bne @fade
+        lda p_life,x
+        cmp #7
+        bcc @r               ; keep a readable middle cloud until first shown
+@fade:  dec p_life,x
         bne @r
-        lda #$FF
+@expire:lda #$FF
         sta p_type,x
 @r:     rts
 @live:  ; stuck plasma grenade rides its victim
@@ -382,22 +390,24 @@ contact:
         bne @nn
         tya
         tax
-        inc a_needles,x
         lda a_needles,x
+        and #7
+        clc
+        adc #1
+        sta a_needles,x
         cmp #NEEDLE_SUPER_COUNT
         bcc @nd
         ; supercombine
         lda #0
         sta a_needles,x
-        lda #NEEDLE_SUPER_DMG
-        sta dmg_amt
-        jsr damage
         ldx pi
-        lda #DMC_PLASMA_EXPL
-        jsr dmc_play
-        ldx pi
-        jmp @gone
+        jmp explode
 @nd:    lda #NEEDLE_DMG
+        pha
+        lda a_needles,x
+        ora #(((NEEDLE_FUSE+7)/8)*8)
+        sta a_needles,x
+        pla
         sta dmg_amt
         jsr damage
         ldx pi
@@ -441,20 +451,29 @@ contact:
 ; Turn projectile X into an explosion with splash damage.
 explode:
         lda p_type,x
+        sta p_tgt,x          ; explosion keeps its source kind for size / colour
         tay
         lda pr_splash,y
         sta dmg_amt
         lda pr_rad,y
         sta tmp7
+        cpy #P_NEEDLE
+        bne :+
+        lda #NEEDLE_SUPER_DMG
+        sta dmg_amt
+        lda #NEEDLE_SUPER_R8
+        sta tmp7
+:
         lda p_owner,x
         sta dmg_src
         lda #P_EXPLODE
         sta p_type,x
-        lda #9
+        lda #12              ; visible across slow render frames, ~0.4 s
         sta p_life,x
         lda #0
-        sta p_vx,x
-        sta p_vy,x
+        sta p_vx,x           ; explosion-only: whether a picture emitted the FX
+        lda #60
+        sta p_vy,x           ; maximum two seconds; unseen FX cannot occupy a slot forever
         lda p_xl,x
         sta ptr1
         lda p_xh,x
@@ -482,5 +501,15 @@ explode:
         lda #8
 @rmin:  jsr splash_at
         ldx pi
+        ldy p_tgt,x
+        cpy #P_PGREN
+        bne :+
+        lda #DMC_PLASMA_EXPL
+        jmp dmc_play
+:       cpy #P_NEEDLE
+        bne :+
+        lda #DMC_NEEDLER_EXPL
+        jmp dmc_play
+:
         lda #DMC_FRAG_EXPL
         jmp dmc_play

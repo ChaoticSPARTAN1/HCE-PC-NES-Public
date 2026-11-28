@@ -27,6 +27,7 @@ Usage: python -I tools/assets/check_nav.py [--pairs N] [--seed S] [--literal]
 """
 
 import argparse
+import json
 import math
 import random
 import re
@@ -696,6 +697,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--pairs', type=int, default=3000)
     ap.add_argument('--seed', type=int, default=7)
+    ap.add_argument('--scope', choices=('strict','data'), default='strict',
+                    help='data still validates/links every table; route-quality failures are reported separately')
+    ap.add_argument('--report', type=Path, help='private machine-readable data and route-quality results')
     ap.add_argument('--literal', action='store_true',
                     help='entering a teleporter entrance always fires (no re-arming); report only')
     args = ap.parse_args()
@@ -706,6 +710,7 @@ def main():
         errors.append(f'nav_table has {len(navs)} maps, maps.s {len(maps)}')
     total = 0
     worst = 1.0
+    quality_errors, results = [], []
     for m, (nodes, cellmap, hop, region) in zip(maps, navs):
         errs, notes = check_map(m, nodes, cellmap, hop, region)
         ok, tot, fails, skipped = run_sim(m, nodes, cellmap, hop, args.pairs, args.seed)
@@ -717,14 +722,16 @@ def main():
         for s, g, last in fails[:3]:
             print(f'     fail {s} -> {g} stuck at {last}')
         if rate < SUCCESS_MIN and not args.literal:
-            errs.append(f'simulation success {100 * rate:.2f}% < {100 * SUCCESS_MIN:.0f}%')
+            quality_errors.append(f'{m.id}: simulation success {100 * rate:.2f}% < {100 * SUCCESS_MIN:.0f}%')
+        results.append(dict(map_id=m.id, trials=tot, arrivals=ok, route_quality_pass=rate>=SUCCESS_MIN, data_errors=errs))
         errors += [f'{m.id}: {e}' for e in errs]
     print(f'total NAV {total} B (segment {len(segs.get("NAV", b""))} B), RODATA {len(segs.get("RODATA", b""))} B; '
           f'worst map success {100 * worst:.2f}%')
     if len(segs.get('NAV', b'')) != total:
         errors.append('NAV segment has bytes outside the per-map regions')
     ca65, ld65 = BIN / 'ca65.exe', BIN / 'ld65.exe'
-    if ca65.exists() and ld65.exists():
+    assembly_checked=ca65.exists() and ld65.exists()
+    if assembly_checked:
         # like the engine's bank packer: each map's NAV region gets its own
         # 8 KB window at $A000 (segment NAVnn), RODATA elsewhere
         WORK.mkdir(parents=True, exist_ok=True)
@@ -761,12 +768,23 @@ def main():
                     errors.append('linked sizes differ from parsed sizes')
     else:
         print('ca65/ld65 not found; assembly not checked')
+    report=dict(schema='halo-nes-navigation-validation/1',scope=args.scope,
+        data_valid=not errors,assembly_checked=assembly_checked,
+        route_quality_pass=not args.literal and not quality_errors,
+        data_errors=errors,route_quality_errors=quality_errors,maps=results)
+    if args.report:
+        args.report.parent.mkdir(parents=True,exist_ok=True)
+        args.report.write_text(json.dumps(report,indent=2)+'\n')
+    if args.scope=='strict':errors=errors+quality_errors
+    elif quality_errors:
+        print('DATA VALIDATION ONLY: route-quality failures remain; this is not strict navigation acceptance')
+        for issue in quality_errors:print('  '+issue)
     if errors:
         print('FAIL')
         for e in errors:
             print('  ' + e)
         sys.exit(1)
-    print('OK: all checks passed')
+    print('OK: all checks passed' if args.scope=='strict' else 'OK: data validation passed; see separate route-quality results')
 
 
 if __name__ == '__main__':

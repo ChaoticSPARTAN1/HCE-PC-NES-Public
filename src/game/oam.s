@@ -1,7 +1,8 @@
 ; Per-view sprite building (fixed bank; maps the sprite data bank at $A000).
-; Draws, front to back: first-person weapon, reticle, then world entities
-; (Spartans, projectiles, explosions, pickups) sorted nearest first and
-; hidden behind nearer walls (ray_hh of the view just rendered).
+; Draws, front to back: first-person weapon, reticle, damage impacts, then
+; world entities (Spartans, projectiles, explosions, pickups) nearest first.
+; Impacts share the actors' wall-culled projection, but precede foreground FX:
+; an area victim's hit must not lose all eight scanline slots to its blast.
 .include "../core/defs.inc"
 .include "../core/engine.inc"
 .include "game.inc"
@@ -9,23 +10,24 @@
 .include "items.inc"
 .include "weapon_stats.inc"
 .include "radial.inc"
+.include "zapper.inc"
 
 .import rotate_rel, hh_of_depth, mul8, mul8x16, gsin8, gcos8, actor_rel
 .importzp r_dx, r_dy, r_ang, r_depth, r_lat
 .import ray_hh
 .import actor_frame_table, actor_heights
-.import projectile_table, explosion_table, reticle_table, reticle_red_table, pickup_table
+.import projectile_table, explosion_table, reticle_table, reticle_red_table, pickup_table, muzzle_flash_world
 .import ret_red, body_gun, body_gun_table
 .import map_spartan_tab, map_pxk_tab, cfg_tracker
 .import rad_on, rad_dir, aw_on
 .import flag_st, flag_x, flag_y, flag_car, ball_st, ball_px, ball_py, ball_car
 .importzp map_id, mode, cam_x, cam_y, cam_ang
-.export oam_begin, oam_view, oam_end, fp_pg, fp_r3, fp_r3y
+.export oam_begin, oam_view, oam_end, oam_next_view, fp_pg, fp_r3, fp_r3y
 .exportzp ov_cam, ov_top, ov_hor, ov_bot, ov_zoom, oam_ptr, oam_i, ax, ay, mpal, pk_lim
 .export oam_lim, flk_b, flk_rot
 
 .segment "BSS2"
-bg_drawn: .res 1       ; bit per actor: its body drew its dropped gun this view
+bg_drawn: .res 1       ; bit per drop slot: a corpse drew that gun this view
 oam_lim:  .res 1       ; emit stops here (flicker group B lives above it)
 flk_b:    .res 1       ; flicker group B entries in this page
 flk_rot:  .res 4       ; per OAM page ($02/$03/$05 & 3): OAMADDR on odd frames
@@ -51,17 +53,18 @@ di:       .res 1
 pk_lim:   .res 1       ; pickups/objectives must end above this line (R3 switch)
 
 .segment "WBSS"
-ent_d:   .res 26       ; depth key (bigger = farther)
-ent_k:   .res 26       ; kind: 0 actor, 1 projectile, 2 item
-ent_i:   .res 26
-ent_x:   .res 26       ; screen x (low byte, 16..239)
-ent_h:   .res 26       ; hh at that depth
-ent_o:   .res 26       ; draw order
+ENT_MAX = 24           ; matches add_ent's existing limit; reclaim two unused rows
+ent_d:   .res ENT_MAX  ; depth key (bigger = farther)
+ent_k:   .res ENT_MAX  ; kind: 0 actor, 1 projectile, 2 item, 3 objective, 4 corpse
+ent_i:   .res ENT_MAX
+ent_x:   .res ENT_MAX  ; screen x (low byte, 16..239)
+ent_h:   .res ENT_MAX  ; hh at that depth
+ent_o:   .res ENT_MAX  ; draw order
 
-; Pickups: per camera a short list of item slots near it ($FF = none), topped
-; up from a quarter of the item table per frame, so each frame projects at
-; most NEAR_N items per view.
-NEAR_N   = 3           ; items projected per view
+; Pickups: per camera a short list of drawable nearby items ($FF = none),
+; topped up from a quarter of the item table per frame. Only visible, large
+; enough candidates may occupy a slot; off-screen items cannot starve it.
+NEAR_N   = 3           ; retained items per view
 NEAR_R   = 5           ; list radius (cells, Chebyshev)
 ITEM_MIN_HI = 2        ; drawn once a Spartan there would be >= 16 px tall (hh*frac >= $200)
 ITEM_SPR_MAX = 7       ; pickup sprites per view (8-per-line budget with reticle/actors)
@@ -82,6 +85,8 @@ oam_begin:
         sta oam_ptr
         sta oam_i
         sta flk_b
+        sta zap_n
+        sta zap_ready
         lda #$FC             ; entry 63 stays hidden (the flicker rotation's pad)
         sta oam_lim
         rts
@@ -124,6 +129,18 @@ oam_end:
 ; rows above the body come from the pickup page (R3), so the composite needs
 ; them to end above the R3 switch line (pk_lim), like any pickup.
 body_gun_ptr:
+        ldy tmp6
+        lda body_gun,y
+; A = raw drop slot. The per-view mask is indexed by drop, so an old corpse
+; and a newer death belonging to the same actor do not suppress each other's gun.
+body_drop_ptr:
+        cmp #ITEM_DROP0
+        bcc @bad
+        cmp #MAX_ITEMS
+        bcc :+
+@bad:   sec
+        rts
+:       pha
         lda ay+1
         bne @no
         lda ay               ; only where the drop beside the body can't fit
@@ -155,9 +172,8 @@ body_gun_ptr:
         cmp pk_lim
         beq :+
         bcs @no
-:       ldy tmp6
-        lda body_gun,y
-        bmi @no
+:       pla
+        pha
         tax
         lda it_tmr,x
         bne @no
@@ -171,13 +187,17 @@ body_gun_ptr:
         lda body_gun_table+1,x
         sta ptr1+1
         beq @no              ; (no composite art for it: draw them apart)
-        ldy tmp6             ; the body draws its gun: the drop itself is skipped
-        lda bit_of,y
+        pla                  ; this body draws this drop, not all of its owner's drops
+        sec
+        sbc #ITEM_DROP0
+        tax
+        lda bit_of,x
         ora bg_drawn
         sta bg_drawn
         clc
         rts
-@no:    sec
+@no:    pla
+        sec
         rts
 
 ; Emit metasprite at (ptr1) anchored at (ax, ay); clips to the view.
@@ -224,9 +244,42 @@ oam_view:
         sta ax
         lda ov_hor
         sta ay
+        lda zap_active
+        beq :+
+        lda zap_cursor_t
+        beq :+
+        lda zap_cursor_x
+        sta ax
+        lda zap_cursor_y
+        sta ay
+:       ; The offset confirms a detected target; it is not a guessed gun ray.
         jsr emit
-@world: jsr collect
+@world:
+.ifdef BASE_LOD_GAME
+        jsr base_team_markers
+.endif
+        jsr collect
         jsr sort_ents
+        ; Only impacts get this priority, never bodies or the whole explosion.
+        ; collect already rejected actors behind walls; sorted order still
+        ; decides between simultaneous impacts. Weapon/reticle stay protected.
+        ldx #0
+@hit:   cpx ent_n
+        bcs @world_draw
+        stx di
+        lda ent_o,x
+        tax
+        lda ent_k,x
+        bne @hit_next
+        ldy ent_i,x
+        lda a_hurt,y
+        beq @hit_next
+        jsr draw_impact
+@hit_next:
+        ldx di
+        inx
+        bne @hit
+@world_draw:
         ldx #0
 @e:     cpx ent_n
         bcs @trk
@@ -237,7 +290,13 @@ oam_view:
         ldx di
         inx
         bne @e
-@trk:   jmp tracker_dots
+@trk:   lda #1
+        sta zap_ready
+        jmp tracker_dots
+
+.ifdef BASE_LOD_GAME
+        .include "base_team_markers.inc"
+.endif
 
 ; ---------------------------------------------------------------------------
 ; Radial quick menu (hold SELECT) for camera ov_cam, after the HaloSNES v25
@@ -246,6 +305,9 @@ oam_view:
 ; pushed out, a pointer dot from the hub toward it, its label under the ring.
 ; Plates come from RADIAL_PLATES_PAGE in R3, labels from RADIAL_LABELS_PAGE in R2.
 draw_radial:
+.ifdef LIVE_OVERVIEW
+        jsr radial_map_hint
+.endif
         ldy #0               ; single / split geometry
         lda ov_bot
         sec
@@ -389,6 +451,33 @@ draw_radial:
 @r:     rts
 
 ; A = cell (bit 7: label page in R2, else plate page in R3) at (tmp2, tmp3), palette tmp7
+.ifdef LIVE_OVERVIEW
+radial_map_hint:
+        lda #128-RADIAL_MAP_WIDTH/2
+        sta tmp2
+        lda ov_hor
+        sec
+        sbc #8
+        sta tmp3
+        lda #0
+        sta tmp7
+        lda #RADIAL_MAP_LABEL
+        sta tmp5
+        lda #RADIAL_MAP_CELLS
+        sta tmp4
+@cell:
+        lda tmp5
+        ora #$80
+        jsr rad_cell
+        inc tmp5
+        lda tmp2
+        clc
+        adc #8
+        sta tmp2
+        dec tmp4
+        bne @cell
+        rts
+.endif
 rad_cell:
         ldy oam_i
         cpy #$FC
@@ -606,7 +695,7 @@ tracker_dots:
 @put:   sta tmp4
         stx tmp5
         ldy oam_i
-        cpy #$FC
+        cpy oam_lim          ; keep radar out of the next view / weapon flicker tail
         bcs @n
         lda tmp3
         sta (oam_ptr),y
@@ -872,20 +961,17 @@ collect:
         sta ent_n
         lda #13
         sta pj_max
-        ; actors
+        ; Live actors only. Recent-death records own all corpse drawing so an
+        ; eliminated participant cannot reappear when its corpse timer expires.
         ldx #0
 @a:     stx ci
         lda a_flags,x
-        and #AF_INGAME
-        beq @an
+        and #AF_INGAME|AF_ALIVE
+        cmp #AF_INGAME|AF_ALIVE
+        bne @an
         cpx ov_cam
-        bne @oth
-        lda a_flags,x        ; yourself: only your body, in the death cam
-        bmi @an
-        bpl @al
-@oth:   lda a_flags,x        ; others: alive, or their body until they respawn
-        bmi @al
-@al:    lda a_xl,x
+        beq @an
+        lda a_xl,x
         sta tmp0
         lda a_xh,x
         sta tmp1
@@ -931,6 +1017,8 @@ collect:
         inc near_ph
 @c1:    lda near_base,x
         sta di               ; this camera's list
+        lda #NEAR_R+1
+        sta pj_max
         ; top the list up from a quarter of the item table
         lda near_ph
         and #3
@@ -962,14 +1050,23 @@ collect:
         bne @ck
         ldy tmp4
         bmi @sn              ; list full
+        sty ci
+        tya
+        pha
+        lda tmp6             ; project_item uses the scan's scratch bytes
+        pha
+        jsr project_item
+        pla
+        sta tmp6
+        pla
+        tay
+        bcs @sn              ; don't cache off-screen, hidden or tiny items
         txa
         sta it_near,y
 @sn:    inx
         cpx tmp6
         bcc @sc
-        ; project the listed items once each; drop the ones gone or out of range
-        lda #NEAR_R+1
-        sta pj_max
+        ; Project retained items; release slots as they cease to be drawable.
         lda di
         sta ci               ; list slot
 @ql:    ldy ci
@@ -983,51 +1080,8 @@ collect:
         bmi @qe
         jsr near_box
         bcs @qe
-        ; cell centre; items sharing a cell with earlier list entries are
-        ; spread over the cell so they don't draw on top of each other
-        stx tmp7
-        lda #0
-        sta tmp6             ; stack position
-        cpx #ITEM_DROP0      ; a dropped weapon sits beside its owner's body,
-        bcc :+               ; not under it
-        inc tmp6
-:       ldy di
-@st:    cpy ci
-        bcs @sd
-        lda it_near,y
-        bmi @sx
-        tax
-        lda it_x,x
-        sta tmp5
-        lda it_y,x
-        ldx tmp7
-        cmp it_y,x
-        bne @sx
-        lda tmp5
-        cmp it_x,x
-        bne @sx
-        inc tmp6
-@sx:    iny
-        bne @st
-@sd:    ldx tmp7
-        ldy tmp6
-        lda stk_dx,y
-        sta tmp0
-        lda stk_dy,y
-        sta tmp2
-        lda it_x,x
-        sta tmp1
-        lda it_y,x
-        sta tmp3
-        jsr project
-        bcs @qn
-        ldx map_id           ; fixed-size sprites: hidden until near enough
-        lda map_spartan_tab,x
-        ldy e_hh
-        jsr mul8
-        lda m_hi
-        cmp #ITEM_MIN_HI
-        bcc @qn
+        jsr project_item
+        bcs @qe
         lda ci
         pha
         tay
@@ -1076,7 +1130,7 @@ collect:
 @fn:    ldx ci
         dex
         bpl @fl
-        rts
+        jmp collect_corpses
 @nf:    cmp #GT_ODDBALL
         bne @r
         lda ball_px
@@ -1100,7 +1154,99 @@ collect:
         sta ci
         lda #3
         jsr add_ent
-@r:     rts
+@r:     jmp collect_corpses
+
+; Recent deaths are independent of live actor positions and weapon pickup.
+; Older records get any remaining entity slots after gameplay entities/objectives.
+collect_corpses:
+        lda #0
+        sta ci
+@loop:  ldx ci
+        lda corpse_age,x
+        beq @next
+        lda corpse_owner,x
+        and #$18
+        asl a
+        asl a
+        asl a
+        ora #$20
+        sta tmp0
+        lda corpse_owner,x
+        and #$60
+        asl a
+        ora #$20
+        sta tmp2
+        lda it_x+ITEM_DROP0,x
+        sta tmp1
+        lda it_y+ITEM_DROP0,x
+        sta tmp3
+        jsr project
+        bcs @next
+        lda #4
+        jsr add_ent
+@next:  inc ci
+        lda ci
+        cmp #ITEM_DROPS
+        bcc @loop
+        rts
+
+; X = item slot, ci = its proposed/retained list slot, di = camera list base.
+; Keep X; C clear only if the same point used for drawing is visible and large
+; enough. Insertion and retention share this check, including stacked drops.
+project_item:
+        txa
+        pha
+        stx tmp7
+        lda #0
+        sta tmp6             ; stack position
+        cpx #ITEM_DROP0      ; a dropped weapon sits beside its owner's body
+        bcc :+
+        inc tmp6
+:       ldy di
+@st:    cpy ci
+        bcs @sd
+        lda it_near,y
+        bmi @sx
+        tax
+        lda it_x,x
+        sta tmp5
+        lda it_y,x
+        ldx tmp7
+        cmp it_y,x
+        bne @sx
+        lda tmp5
+        cmp it_x,x
+        bne @sx
+        inc tmp6
+@sx:    iny
+        bne @st
+@sd:    ldx tmp7
+        ldy tmp6
+        lda stk_dx,y
+        sta tmp0
+        lda stk_dy,y
+        sta tmp2
+        lda it_x,x
+        sta tmp1
+        lda it_y,x
+        sta tmp3
+        jsr project
+        bcs @no
+        ldx map_id           ; fixed-size sprites: hidden until near enough
+        lda map_spartan_tab,x
+        ldy e_hh
+        jsr mul8
+        lda m_hi
+        cmp #ITEM_MIN_HI
+        bcc @no
+        pla
+        tax
+        clc
+        rts
+@no:    pla
+        tax
+        sec
+        rts
 
 near_base: .byte 0, NEAR_N
 bit_of:    .byte $01, $02, $04, $08, $10, $20, $40, $80
@@ -1172,7 +1318,7 @@ near_box:
 ; other entity so Spartans, projectiles and objectives get the OAM slots first.
 add_ent:
         ldy ent_n
-        cpy #24
+        cpy #ENT_MAX
         bcs @r
         sta ent_k,y
         lda ci
@@ -1231,8 +1377,121 @@ sort_ents:
         jmp @outer
 @done:  rts
 
-; Draw entity X of the sorted list.
-draw_ent:
+; Shared body/impact size tier: Y = actor, e_hh = projected half-height.
+; Returns tmp6 = actor, tmp5 = tier and clamps the feet anchor identically.
+actor_tier:
+        sty tmp6
+        ; Near actors use capped sprite sizes. Pin their projected floor point
+        ; at the lower edge instead of losing their visible upper body.
+        lda ay+1
+        bne @pin
+        lda ov_bot
+        sec
+        sbc #2
+        cmp ay
+        bcs @own
+@pin:   lda ov_bot
+        sec
+        sbc #2
+        sta ay
+        lda #0
+        sta ay+1
+@own:   ldx map_id
+        lda map_spartan_tab,x
+        ldy e_hh
+        jsr mul8
+        lda m_lo
+        asl a
+        lda m_hi
+        rol a
+        asl a
+        asl a                ; ~ height in px (sat)
+        bcc @hok
+        lda #255
+@hok:   ldx #0
+@tier:  cpx #ACTOR_SIZE_COUNT-1
+        bcs @tf
+        cmp actor_heights+1,x
+        bcs @tf
+        inx
+        jmp @tier
+@tf:    stx tmp5
+        rts
+
+; One existing spark per hurt actor, not additional scanline load. Only called
+; for wall-visible live actors in the prepass, before foreground world sprites.
+draw_impact:
+        jsr entity_anchor
+        ldy ent_i,x
+        jsr actor_tier
+        ldy tmp6
+        sty zap_actor
+        lda a_flags,y
+        and #AF_CAMO
+        beq @visible
+        lda nmi_count        ; same shimmer phase as the body
+        and #1
+        bne @done
+@visible:
+        lda ay
+        sec
+        sbc #1
+        sta tmp7             ; last on-body row; never search below the feet
+        ldy tmp5
+        lda actor_heights,y
+        lsr a
+        sta tmp0
+        lda ay
+        sec
+        sbc tmp0
+        sta ay
+        lda ay+1
+        sbc #0
+        sta ay+1
+        ; A wide held gun + reticle can already use all eight sprites at the
+        ; torso. Search only down this body's lower half for a free centre row;
+        ; do not displace protected entries or pretend a ninth sprite fits.
+        ; The spark is still clipped normally, and uses exactly one OAM cell.
+@fit:   ldy #0
+        sty tmp1
+@row:   cpy oam_i
+        bcs @place
+        lda ay
+        sec
+        sbc (oam_ptr),y       ; OAM Y covers rows Y+1..Y+16
+        bcc @next            ; hidden/earlier rows must not wrap around at 255
+        beq @next
+        cmp #17
+        bcs @next
+        inc tmp1
+        lda tmp1
+        cmp #8
+        bcs @lower
+@next:  iny
+        iny
+        iny
+        iny
+        bne @row
+@lower: lda ay
+        cmp tmp7
+        bcs @place           ; no off-body fallback in a fully crowded view
+        inc ay
+        jmp @fit
+@place: lda #<muzzle_flash_world
+        sta ptr1
+        lda #>muzzle_flash_world
+        sta ptr1+1
+        ldy zap_actor
+        lda #2               ; exposed impact is warm, independent of team
+        ldx a_sh,y
+        beq :+
+        lda #3               ; surviving shield impact is blue
+:       sta mpal
+        jmp emit
+@done:  rts
+
+; Shared anchor for body and impact passes. X remains the collected index.
+entity_anchor:
         lda ent_x,x
         sta ax
         lda #0
@@ -1260,52 +1519,26 @@ draw_ent:
         lda tmp1
         adc #0
         sta ay+1
+        rts
+
+; Draw entity X of the sorted list.
+draw_ent:
+        lda #$FF
+        sta mpal             ; every entity owns its own palette override
+        jsr entity_anchor
         ldy ent_i,x
         lda ent_k,x
         beq @actor
+        cmp #4
+        bne :+
+        jmp draw_corpse
+:
         cmp #1
         bne :+
         jmp @proj
 :
         jmp @item
-@actor: ; size tier from on-screen height = 8*hh*spartan_frac/256
-        sty tmp6
-        cpy ov_cam           ; your own body (death cam): the camera can't look
-        bne @own             ; down, so keep it in view at the bottom
-        lda ay+1
-        bne @pin
-        lda ov_bot
-        sec
-        sbc #2
-        cmp ay
-        bcs @own
-@pin:   lda ov_bot
-        sec
-        sbc #2
-        sta ay
-        lda #0
-        sta ay+1
-@own:
-        ldx map_id
-        lda map_spartan_tab,x
-        ldy e_hh
-        jsr mul8
-        lda m_lo
-        asl a
-        lda m_hi
-        rol a
-        asl a
-        asl a                ; ~ height in px (sat)
-        bcc @hok
-        lda #255
-@hok:   ldx #0
-@tier:  cpx #ACTOR_SIZE_COUNT-1
-        bcs @tf
-        cmp actor_heights+1,x
-        bcs @tf
-        inx
-        jmp @tier
-@tf:    stx tmp5             ; tier
+@actor: jsr actor_tier
         ldy tmp6
         lda a_flags,y
         bmi @live
@@ -1351,33 +1584,80 @@ draw_ent:
         bne @frt
 @frok:
         ldy tmp6
+        sty zap_actor
+        ; Impacts were emitted in the prepass. Optical bounds and team colour
+        ; belong only to the body, so FX cannot acquire a Zapper target lock.
         lda a_team,y
         and #1
         ora #2
         sta mpal
+        lda oam_i
+        sta zap_first         ; optical bounds include only the body, not FX
         jsr emit
+        jsr zap_record_actor
         lda #$FF
         sta mpal
 @r:     rts
 @proj:  lda p_type,y
         cmp #P_EXPLODE
         bne @pt
-        lda p_life,y
-        lsr a
-        lsr a
-        cmp #EXPLOSION_FRAMES
-        bcc @ef
-        lda #EXPLOSION_FRAMES-1
-@ef:    eor #$FF
-        clc
-        adc #EXPLOSION_FRAMES-1+1
+        lda #2               ; rockets: 48x32 near, 32x32 at long range
+        ldx p_tgt,y
+        cpx #P_ROCKET
+        beq @expldepth
+        lda #1               ; grenades / fuel / supercombine: one tier smaller
+@expldepth:
+        ldx e_hh
+        cpx #3
+        bcs :+
+        ldx p_tgt,y
+        cpx #P_FRAG
+        beq :+               ; a distant frag keeps a readable 32-pixel cloud
+        sec
+        sbc #1
+:       ldx p_life,y
+        cpx #4
+        bcs :+
+        cmp #0
+        beq :+
+        sec
+        sbc #1               ; shrinking final cloud
+:       ldx p_tgt,y
+        cpx #P_PGREN
+        bne :+
+        ldx #3               ; iconic plasma-blue explosion
+        stx mpal
+:
         asl a
         tax
+        lda p_tgt,y
+        cmp #P_FUELROD
+        bne @warmblast
+        lda fuel_explosion_table,x
+        sta ptr1
+        lda fuel_explosion_table+1,x
+        jmp @blastptr
+@warmblast:
         lda explosion_table,x
         sta ptr1
         lda explosion_table+1,x
+@blastptr:
         sta ptr1+1
-        jmp @mid
+        sty tmp6             ; emit preserves tmp6, unlike its metasprite Y
+        lda ov_hor
+        sta ay
+        lda #0
+        sta ay+1
+        lda oam_i
+        pha
+        jsr emit
+        pla
+        cmp oam_i
+        beq @blastr
+        ldy tmp6
+        lda #1
+        sta p_vx,y           ; presentation observed; never repeats splash damage
+@blastr:rts
 @pt:    cmp #P_CHARGED
         bne @pn
         lda #P_PBOLT
@@ -1419,7 +1699,9 @@ draw_ent:
         bcc @pn2
         lda #PROJ_PLASMA_GRENADE_B
 @pn2:   cmp #PROJ_COUNT
-        bcs @r
+        bcc :+
+        rts
+:
         asl a
         tax
         lda projectile_table,x
@@ -1491,16 +1773,14 @@ draw_ent:
         rts
 @pick:  cpy #ITEM_DROP0       ; a gun lying with its owner's body: drawn by the body
         bcc @nbg
-        ldx #MAX_ACT-1
-@bg:    tya
-        cmp body_gun,x
-        bne @bn
-        lda bit_of,x         ; only if that body drew it this frame
+        tya
+        sec
+        sbc #ITEM_DROP0
+        tax
+        lda bit_of,x         ; only if that specific drop drew with a corpse
         and bg_drawn
         beq @nbg
         rts
-@bn:    dex
-        bpl @bg
 @nbg:   lda it_id,y
         cmp #PICKUP_COUNT
         bcc :+
@@ -1606,3 +1886,124 @@ draw_ent:
 @ov:    iny
         jmp @oc
 @od:    rts
+
+draw_corpse:
+        sty ci
+        lda ay+1
+        bne @pin
+        lda ov_bot
+        sec
+        sbc #2
+        cmp ay
+        bcs @palette
+@pin:   lda ov_bot
+        sec
+        sbc #2
+        sta ay
+        lda #0
+        sta ay+1
+@palette:
+        lda corpse_owner,y
+        and #7
+        tax
+        lda a_team,x
+        and #1
+        ora #2
+        sta mpal
+        lda ci
+        clc
+        adc #ITEM_DROP0
+        jsr body_drop_ptr
+        bcc @draw
+        lda actor_frame_table+10 ; 28px dead frame, also used for capped actor bodies
+        sta ptr1
+        lda actor_frame_table+11
+        sta ptr1+1
+@draw:  jsr emit              ; dead bodies are never optical targets or live hit effects
+        lda #$FF
+        sta mpal
+        rts
+
+; Record only living enemies which actually emitted cells after clipping and
+; OAM budgeting. Both-player rendering never uses the optical scratch list.
+zap_record_actor:
+        lda zap_active
+        beq @r
+        lda zap_n
+        cmp #ZAP_MAX
+        bcs @r
+        ldy zap_actor
+        lda a_flags,y
+        bpl @r
+        lda gm_teams
+        beq @enemy
+        lda a_team,y
+        cmp a_team
+        beq @r
+@enemy: lda oam_i
+        cmp zap_first
+        beq @r
+        lda zap_n
+        asl a
+        asl a
+        clc
+        adc zap_n
+        tax
+        lda zap_actor
+        sta ZAP_BOXES,x
+        lda #255
+        sta ZAP_BOXES+1,x
+        sta ZAP_BOXES+2,x
+        lda #0
+        sta ZAP_BOXES+3,x
+        sta ZAP_BOXES+4,x
+        ldy zap_first
+@cell:  lda (oam_ptr),y
+        clc
+        adc #1
+        cmp ZAP_BOXES+2,x
+        bcs :+
+        sta ZAP_BOXES+2,x
+:       clc
+        adc #16
+        cmp ZAP_BOXES+4,x
+        bcc :+
+        sta ZAP_BOXES+4,x
+:       iny
+        iny
+        iny
+        lda (oam_ptr),y
+        cmp ZAP_BOXES+1,x
+        bcs :+
+        sta ZAP_BOXES+1,x
+:       clc
+        adc #8
+        cmp ZAP_BOXES+3,x
+        bcc :+
+        sta ZAP_BOXES+3,x
+:       iny
+        cpy oam_i
+        bne @cell
+        inc zap_n
+@r:     rts
+
+; Finish P1's 32-slot allocation and start P2 at a fixed boundary. The last
+; hardware sprite stays hidden for the existing OAM/DMA safety convention.
+oam_next_view:
+        ldy oam_i
+@hide:  cpy #$80
+        bcs @next
+        lda #$FF
+        sta (oam_ptr),y
+        iny
+        lda #1
+        sta (oam_ptr),y
+        iny
+        iny
+        iny
+        bne @hide
+@next:  lda #$80
+        sta oam_i
+        lda #$FC
+        sta oam_lim
+        rts

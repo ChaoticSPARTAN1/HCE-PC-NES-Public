@@ -43,6 +43,7 @@ BTN_UP     = $08
 BTN_DOWN   = $04
 BTN_LEFT   = $02
 BTN_RIGHT  = $01
+PISTOL_AUTO_BIT = $10      ; profile PR_CONTROLS / cfg_controls: opt-in held fire
 
 ; System zero page ($F0-$FF)
 bank_select_shadow = $F0

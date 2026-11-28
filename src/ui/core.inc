@@ -1267,5 +1267,7 @@ s_empty:        .byte 0
 s_select:       .byte "SELECT", 0
 s_back:         .byte "BACK", 0
 s_hdr_split:    .byte "SPLIT SCREEN", 0
+s_hdr_local:    .byte "LOCAL PLAY", 0
+s_hdr_solo:     .byte "ONE PLAYER", 0
 .include "../gen/ui/ui_core_data.inc"
 .include "../gen/ui/ui_vars.inc"

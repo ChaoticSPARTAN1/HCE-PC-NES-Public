@@ -94,7 +94,16 @@ def main():
              2.20, 0.50, 0.55, 2.00, 2.30, 2.75, 2.25, 3.65, 2.10]
     wallf = [min(255, round(256 * min(1.0, c))) for c in cells]           # walls 1 unit (or 1 cell) tall
     speed = [max(12, min(48, round(2.25 / c / TICK * 256))) for c in cells]  # run 2.25 units/s
-    rad = [max(40, min(90, round(0.22 / c * 256))) for c in cells]         # Spartan radius, 1/256 cell
+    # Source cyborg_mp radius is 0.2 world units (private --source witness);
+    # retain the existing 0.22 adaptation target, not an exact source capsule.
+    # The old 40-Q8 floor inflated coarse-map radii (BG: 0.34375 world units).
+    # Round UP only that formerly clamped branch: target <= radius < target
+    # + one cell/256. Keep all other rounding/caps (and small-map routes) intact.
+    # 90 Q8 < half a cell: no table/bank/RAM growth or geometry-ceiling change.
+    rad = []
+    for c in cells:
+        q8 = 0.22 / c * 256
+        rad.append(math.ceil(q8) if q8 < 40 else min(90, round(q8)))
     cpu16 = [min(255, round(16 / c)) for c in cells]                       # 1/16 cells per world unit
     spartan = [min(255, round(256 * 0.72 / max(1.0, c))) for c in cells]  # Spartan height / wall height
     # sprite x offset (px) = lat16 * hh * pxk / 256 with hh = WALL_K / (depth * wallf)

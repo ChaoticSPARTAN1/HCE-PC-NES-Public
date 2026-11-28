@@ -7,28 +7,17 @@ multiplayer maps). The generated files (`src/gen/`, `assets/gen/`,
 `src/ui/data06.s`, `src/ui/data07.s`, `src/ui/hud_tiles.inc`,
 `src/audio/ids.inc`) and `build/` are ignored and stay on your machine.
 
-## You need
+## Building from a fresh checkout
 
-- Python 3 with numpy and Pillow.
-- cc65 (ca65/ld65). The reference setup builds it from source into
-  `tools-local/cc65-src`.
-- Mesen 2 for the test harness (`tools/shoot.sh`, `tools/prof.sh`, the Lua
-  scripts).
-- Your Halo CE Xbox `maps/*.map` and PC `maps/*.map` folders.
-- Invader tag definitions (GPL-3.0), pointed to by `INVADER_DEFINITIONS`.
+On 64-bit Windows 10 or 11, double-click **Start Setup.cmd**. The first run needs
+internet access to prepare the pinned Python runtime, compiler and conversion tools
+in `tools-local/`. The checkout includes both game sources and the blue installer.
 
-## Build
+Select your own Xbox and retail PC backups and an empty output folder. Choose
+**Both ROMs** to build the main and terrain test ROMs. The installer writes the ROMs
+under `roms/` in that output folder and records their SHA-256 hashes in
+`build-receipt.json`. See the [installer guide](installer/README.md) for accepted
+media formats, command-line use and manual tool overrides.
 
-```sh
-python tools/build.py        # runs the generators, then assembles build/haloce.nes
-```
-
-Targets: a TKROM-compatible MMC3 cart or EverDrive N8, and the Analogue Pocket
-NES cores. See `docs/EVERDRIVE.md`.
-
-> TODO before inviting collaborators (maintainer):
-> `tools/assets/halo_load.py` hard-codes the map and definition folders as
-> sibling projects on the maintainer's machine (`XBOX_MAPS`, `PC_RETAIL_MAPS`,
-> `INVADER_DEFS`). Make them overridable (for example `HALOCE_XBOX_MAPS`,
-> `HALOCE_PC_MAPS`, `INVADER_DEFINITIONS`), document them here, and test the
-> steps on a clean clone.
+The ROMs target an MMC3-compatible NES cartridge or EverDrive N8 and the Analogue
+Pocket NES cores.

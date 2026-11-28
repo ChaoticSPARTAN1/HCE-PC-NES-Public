@@ -6,6 +6,7 @@
 .include "items.inc"
 .include "ids.inc"
 .include "weapon_stats.inc"
+.include "zapper.inc"
 
 .import mul8, rotate_rel, atan2, dist16, gcos8, gsin8
 .importzp r_dx, r_dy, r_ang, r_depth, r_lat
@@ -25,6 +26,7 @@
 .export hp_max
 .export game_init, game_tick, give_loadout
 .export wp_mag, wp_resmax, wp_energy
+.export weapon_auto
 .exportzp tick_pad, tick_edge, init_humans, init_bots, init_skill
 
 INP_FIRE   = $80
@@ -46,6 +48,24 @@ ret_red:     .res 2    ; per human: an enemy in the reticle within auto-aim rang
 body_gun:    .res MAX_ACT ; per actor: drop slot of the gun lying with its body ($FF none)
 fire_tint:   .res 2    ; per human: frames of orange screen after a flame hit
 .export ret_red, body_gun, fire_tint
+
+.segment "WBSS"
+; A corpse shares its drop slot's cell coordinates. Packed owner: actor 0..7,
+; x quarter-cell in bits3..4, y quarter-cell in bits5..6 (bin centres32/96/160/224).
+; Gun pickup leaves this record and position intact until expiry or slot reuse.
+corpse_owner: .res ITEM_DROPS
+corpse_age:   .res ITEM_DROPS
+.ifdef TERRAIN_GAME
+.segment "WBSS"       ; native queued CHR occupies the classic save-page gap
+.else
+.segment "WBSS4"
+.endif
+; A human shot must survive until a first-person firing picture is composed.
+fp_fire_pending: .res 2    ; equipped weapon id + 1; zero means no pending shot
+.export fp_fire_pending
+.ifndef TERRAIN_GAME
+.assert fp_fire_pending >= $7FB8 .and fp_fire_pending+1 < $7FC0, lderror, "pending flash overlaps saved settings"
+.endif
 
 .segment "WBSS3"
 ; "ALL WEAPONS" (game option, default on): each human carries every weapon the
@@ -87,6 +107,7 @@ fj:          .res 1
 wp_mag:     .byte WS_MAG
 wp_resmax:  .byte WS_RESMAX
 wp_delay:   .byte WS_DELAY
+.export wp_auto
 wp_auto:    .byte WS_AUTO
 wp_kind:    .byte     0,  0,  0,  1,  2,  1,  1,  1,  1,  1   ; 0 hitscan 1 proj 2 pellets
 wp_proj:    .byte     0,  0,  0,P_ROCKET,0,P_PBOLT,P_PBOLT,P_NEEDLE,P_FLAME,P_FUELROD
@@ -116,6 +137,11 @@ zoom_shift: .byte 0, 1, 3                                       ; none, 2x, 8x
 
 ; ---------------------------------------------------------------------------
 game_init:
+        lda #0
+        ldx #ITEM_DROPS-1
+@bodies:sta corpse_age,x
+        dex
+        bpl @bodies
         lda #0               ; radial menu / SNES pad state starts closed
         ldx #1
 @rz:    sta rad_on,x
@@ -233,6 +259,11 @@ game_init:
 
 ; Default CE multiplayer loadout: assault rifle + pistol, 2 frags.
 give_loadout:
+        cpx #2
+        bcs :+
+        lda #0
+        sta fp_fire_pending,x
+:
         ; CE weapon set (Normal = assault rifle + pistol)
         ldy cfg_weapons
         cpy #10
@@ -243,18 +274,14 @@ give_loadout:
         lda set_w1,y
         sta a_w1,x
         ldy a_w0,x
-        lda wp_mag,y
+        lda wp_startmag,y
         sta a_mag0,x
-        lda wp_resmax,y
-        cmp #180
-        bcc @r0
-        lda #180
-@r0:    sta a_res0,x
+        lda wp_startres,y
+        sta a_res0,x
         ldy a_w1,x
-        lda wp_mag,y
+        lda wp_startmag,y
         sta a_mag1,x
-        lda wp_resmax,y
-        lsr a
+        lda wp_startres,y
         sta a_res1,x
         ; CE: 4 frags with up to 4 players, 2 with 5-8
         lda num_actors
@@ -267,6 +294,8 @@ give_loadout:
         sta a_plas,x
         lda #0
         sta a_gsel,x
+        sta a_tmr,x          ; NMI yaw initializes from the completed spawn pose
+        sta a_angf,x
         sta a_stimer,x       ; Select / B timers start fresh after a respawn
         sta a_btimer,x
         sta a_cool,x
@@ -300,6 +329,9 @@ aw_fill:
         sta rad_on,x
         sta rad_dir,x
         sta rad_pk,x
+        lda aw_all
+        and aw_keep,x        ; respawn clears only this human's hidden high bits
+        sta aw_all
         lda aw_on
         beq aw_nofill
         lda a_flags,x
@@ -319,56 +351,48 @@ aw_fill:
         ldy tmp5
         dey
         bpl @z
-        lda aw_all           ; radial ALL GUNS: all ten
-        beq :+
-        jsr aw_every
+        lda aw_all           ; only bit0 is the explicit override
+        and #1
+        bne @all
+        lda aw_on
+        cmp #2
+        bne @map
+@all:   jsr aw_every
+        jsr aw_debug_hand
         jmp @nw1
-:       ; every weapon the map spawns: a full magazine + the CE pickup reserve
-        ldy #ITEM_DROP0-1
-@i:     lda it_id,y
-        cmp #10
-        bcs @ni
-        sty tmp5
-        tay
-        jsr aw_round         ; A = rounds for weapon Y
-        pha
-        tya
-        clc
-        adc tmp4
-        tay
-        pla
-        sta aw_tot,y
+@map:   jsr aw_map_mark       ; full ROM list, NOT the 42 physical cache slots
+        ldy #9
+@i:     sty tmp5
+        jsr aw_index
+        lda aw_tot,y
+        beq @ni
         ldy tmp5
-@ni:    dey
+        jsr aw_round
+        jsr aw_index         ; explicitly preserves addition carry
+        jsr aw_store
+@ni:    ldy tmp5
+        dey
         bpl @i
-        ; the loadout's second weapon joins the arsenal with its rounds
+        ; the loadout's second weapon joins the arsenal with its exact rounds
         ldy a_w1,x
         cpy #10
         bcs @nw1
         lda a_mag1,x
         clc
         adc a_res1,x
-        bcc :+
-        lda #255
-:       pha
-        tya
-        clc
-        adc tmp4
-        tay
-        pla
-        sta aw_tot,y
+        jsr aw_index
+        jsr aw_store
 @nw1:   lda #W_NONE
         sta a_w1,x
-        lda a_w0,x           ; the weapon in hand is not in the arsenal
-        clc
-        adc tmp4
-        tay
+        ldy a_w0,x           ; the weapon in hand is not in the arsenal
         lda #0
-        sta aw_tot,y
+        clc
+        jsr aw_index
+        jsr aw_store
 @r:     rts
 
-; ALL GUNS: every weapon but the one in hand in human X's arsenal, full
-; (tmp4 = X * 10 from aw_base)
+; ALL GUNS: grant/refill hidden guns, never decrease legitimate owned ammo.
+; tmp4 = X*10; clobbers tmp2,5,6,7 only.
 aw_every:
         lda a_w0,x
         sta tmp6
@@ -377,13 +401,8 @@ aw_every:
         beq @n
         sty tmp5
         jsr aw_round
-        pha
-        tya
-        clc
-        adc tmp4
-        tay
-        pla
-        sta aw_tot,y
+        jsr aw_index
+        jsr aw_grant
         ldy tmp5
 @n:     dey
         bpl @a
@@ -400,14 +419,7 @@ aw_base:
         sta tmp4
         rts
 
-; Y = weapon -> A = a full magazine + CE pickup reserve (battery: full charge)
-aw_round:
-        lda wp_mag,y
-        clc
-        adc wp_pickres,y
-        bcc :+
-        lda #255
-:       rts
+.include "inventory_ammo.inc"
 
 ; All Weapons: Select cycles to the next weapon with rounds (X = human).
 aw_cycle:
@@ -418,15 +430,8 @@ aw_cycle:
         lda a_mag0,x         ; the weapon in hand goes back with its rounds
         clc
         adc a_res0,x
-        bcc :+
-        lda #255
-:       pha
-        tya
-        clc
-        adc tmp4
-        tay
-        pla
-        sta aw_tot,y
+        jsr aw_index
+        jsr aw_store
 @find:  lda a_w0,x
         sta tmp5
         lda #10
@@ -441,39 +446,46 @@ aw_cycle:
         clc
         adc tmp4
         tay
-        lda aw_tot,y
+        jsr aw_load
+        bcs @got             ; exact256 is not empty
         bne @got
         dec tmp6
         bne @n
         rts
-@got:   sta tmp7             ; rounds of the new weapon
+@got:   sta tmp7             ; C still describes the new total's ninth bit
+        php
         lda tmp5
         cmp a_w0,x
         beq @same            ; only the one in hand has rounds
         lda #0
-        sta aw_tot,y
+        clc
+        jsr aw_store         ; high bit lives only in hidden storage
         lda tmp5
         sta a_w0,x
         tay
+        plp
+        bcs @full
         lda tmp7
         cmp wp_mag,y
         bcc :+
-        lda wp_mag,y
+@full:  lda wp_mag,y
 :       sta a_mag0,x
         lda tmp7
         sec
-        sbc a_mag0,x
+        sbc a_mag0,x         ; modulo256; reserve is representable by contract
         sta a_res0,x
         lda #0
         sta a_reload,x
         sta a_charge,x
         sta a_zoom,x
+        sta a_wpose,x
         lda #12
         sta a_cool,x
         rts
-@same:  lda #0               ; keep it in hand
-        sta aw_tot,y
-        rts
+@same:  plp
+        lda #0               ; keep it in hand
+        clc
+        jmp aw_store
 
 ; firing rumble per weapon: right (heavy) << 4 | left (buzz), frames
 ;              AR   PST  SNP  RKT  SHG  PPS  PRF  NDL  FLM  FRD
@@ -585,6 +597,12 @@ game_tick:
         sta it_id,x
 @in:    dex
         bpl @it
+        ldx #ITEM_DROPS-1
+@body:  lda corpse_age,x
+        beq :+
+        dec corpse_age,x
+:       dex
+        bpl @body
         lda gm_time
         ora gm_time+1
         beq @r
@@ -604,6 +622,8 @@ game_tick:
 ; Select tap switch weapon, Select hold pick up, Select+A grenade,
 ; Select+B reload, Select+Up/Down grenade type, D-pad move/turn.
 human_input:
+        lda #0
+        sta zap_firing
         lda tick_edge,x
         sta tmp1
         ora tick_pad,x       ; a press latched by the NMI counts as held for this
@@ -618,6 +638,7 @@ human_input:
         asl a
         tay
         lda cfg_controls,y
+        and #1
         beq @std
         lda tmp0             ; southpaw: A and B swapped
         jsr swap_ab
@@ -630,7 +651,6 @@ human_input:
         sta tmp2             ; actions (SNES pad: its extra buttons' actions)
         lda #0
         sta a_strafe,x
-        sta a_turn,x
         lda rad_pk,x         ; a PICK UP from the ring: hold the request a few ticks
         beq @nopk
         dec rad_pk,x
@@ -756,49 +776,41 @@ human_input:
         sta tmp2
 @bclr:  lda #0
         sta a_btimer,x
-@turn:  ; turning accelerates while held (a_tmr = hold ticks)
-        lda tmp0
-        and #BTN_LEFT|BTN_RIGHT
-        bne @t1
+@turn:  ; Yaw is sampled by the NMI; world ticks only handle movement/actions.
+@done:  cpx #0
+        bne @store
+        lda zap_active
+        beq @store
+        ; Pad firing remains available alongside optical trigger shots. The
+        ; per-tick zap_firing flag chooses the shot's aim source downstream.
+        lda zap_charge_hold
+        beq :+
+        lda a_w0,x
+        cmp #W_PPISTOL
+        bne :+
+        lda tmp2             ; charge until main has optically tested the release
+        ora #INP_FIRE
+        sta tmp2
+:
+        lda zap_shot
+        beq @store
+        cmp #2
+        beq @zaprelease
         lda #0
-        sta a_tmr,x
-        jmp @done
-@t1:    lda a_tmr,x
-        cmp #12
-        bcs @tf
-        inc a_tmr,x
-@tf:    lsr a
-        lsr a
-        clc
-        adc #2               ; 2..5 units per tick at CE sensitivity 3
-        sta tmp3
-        txa
-        asl a
-        tay
-        lda cfg_sens,y       ; scale by look sensitivity / 3
-        beq @sd
-        cmp #3
-        beq @sd
-        bcc @slow
-        lsr a
-        clc
-        adc tmp3
-        sta tmp3
-        jmp @sd
-@slow:  lsr tmp3
-        inc tmp3
-@sd:
-        lda tmp0
-        and #BTN_LEFT
-        beq @tr
+        sta zap_shot
+        inc zap_firing
+        lda tmp2
+        ora #INP_FIRE
+        sta tmp2
+        jmp @store
+@zaprelease:
         lda #0
-        sec
-        sbc tmp3
-        sta a_turn,x
-        jmp @done
-@tr:    lda tmp3
-        sta a_turn,x
-@done:  lda tmp2
+        sta zap_shot
+        inc zap_firing
+        lda tmp2
+        and #<~INP_FIRE       ; charged fire is a release, even if pad A is held
+        sta tmp2
+@store: lda tmp2
         sta a_inp,x
         rts
 @combo: ora tmp2
@@ -972,13 +984,14 @@ rw_prev:
         sta aw_step
         rts
 rw_all:                      ; ALL GUNS (testing): all ten weapons, full, for
-        lda #1               ; the rest of the match (respawns too); Select
+        lda aw_all           ; the rest of the match (respawns too); Select
+        ora #1               ; preserve both humans' hidden high bits
         sta aw_all           ; cycles them. Again: refill.
         lda aw_on
         bne @on
-        lda #1               ; All Weapons was off: the second gun joins the
-        sta aw_on            ; arsenal like at spawn (aw_fill)
-        jsr aw_fill
+        jsr aw_promote_humans ; global mode: preserve BOTH humans' owned ammo
+        lda #1
+        sta aw_on
         ldx cur
         jmp @snd
 @on:    jsr aw_base
@@ -1006,6 +1019,9 @@ swap_ab:
 ; ---------------------------------------------------------------------------
 ; Turn, then move along facing (+ strafe) at the map's run speed.
 do_move:
+        lda a_flags,x
+        and #AF_HUMAN
+        bne @tdone           ; human yaw was consumed once, before world ticks
         ldy a_zoom,x
         bne @zt
         lda a_ang,x
@@ -1117,6 +1133,8 @@ add_dir:
         lda m_hi
         rol a                ; |c|*speed/128
         ldx #0
+        cmp #0               ; rounded zero has no negative sign extension
+        beq @r
         bit tmp6
         bpl @r
         eor #$FF
@@ -1178,7 +1196,20 @@ do_timers:
 @h:     lda a_flash,x
         beq @f
         dec a_flash,x
-@f:     ; shields: recharge after the delay; overshield bleeds slowly
+@f:     ; attached needles expire after approximately their source fuse
+        lda tick_count
+        and #7
+        bne @need_done
+        lda a_needles,x
+        beq @need_done
+        sec
+        sbc #8
+        cmp #8
+        bcs :+
+        lda #0
+:       sta a_needles,x
+@need_done:
+        ; shields: recharge after the delay; overshield bleeds slowly
         lda cfg_shields
         beq @pow
         lda a_shdelay,x
@@ -1233,6 +1264,8 @@ do_weapons:
         lda a_cool,x
         beq @c0
         dec a_cool,x
+        bne @c0
+        jsr vent_ready
 @c0:    ; weapon heat cools (plasma rifle, flamethrower, fuel rod)
         ldy a_w0,x
         lda wp_cool16,y
@@ -1285,10 +1318,16 @@ do_weapons:
         lda a_charge,x
         cmp #PP_CHARGE_TICKS
         bcc @rel
+        lda a_reload,x
+        bne @rel
         jsr fire_charged
         ldx cur
-@rel:   lda #0
+@rel:   lda a_w0,x
+        cmp #W_PPISTOL
+        bne :+
+        lda #0               ; releasing a charge cancels only the pistol charge
         sta a_charge,x
+:
         lda a_wpose,x
         and #$FE
         sta a_wpose,x
@@ -1313,8 +1352,20 @@ do_weapons:
         cmp #40
         bcs @r
         inc a_charge,x
-        rts
-@np:    lda wp_auto,y
+        cpx #2
+        bcs @r
+        lda a_charge,x
+        cmp #1
+        bne :+
+        lda #DMC_CHARGE_START
+        jmp dmc_play
+:       cmp #PP_CHARGE_TICKS
+        bcc @r
+        and #7
+        bne @r
+        lda #SFX_CHARGE_HOLD
+        jmp sfx_play
+@np:    jsr weapon_auto
         bne @auto
         lda a_wpose,x
         and #1
@@ -1351,11 +1402,9 @@ do_weapons:
         sta a_charge,x
         cmp #100
         bcc @fire
-        lda #0
+        lda #100
         sta a_charge,x
-        lda wp_vent,y
-        sta a_cool,x         ; vents
-        rts
+        jmp begin_vent
 @fire:  lda a_mag0,x
         sec
         sbc wp_drain,y
@@ -1373,6 +1422,13 @@ do_weapons:
         ldy a_w0,x
         lda #3
         sta a_flash,x
+        cpx #2
+        bcs :+
+        lda a_w0,x
+        clc
+        adc #1
+        sta fp_fire_pending,x
+:
         lda a_flags,x
         ora #AF_FLASH
         sta a_flags,x
@@ -1393,6 +1449,73 @@ do_weapons:
 @hs:    jmp fire_hitscan
 
 ; ---------------------------------------------------------------------------
+; X actor, Y weapon -> A held-fire setting. Players use their profile's pistol
+; option; other weapons and bots retain their weapon cadence. X/Y are kept.
+weapon_auto:
+        cpy #W_PISTOL
+        bne @weapon
+        cpx #2
+        bcs @weapon
+        lda a_flags,x
+        and #AF_HUMAN
+        beq @weapon
+        stx tmp6
+        txa
+        asl a
+        tax
+        lda cfg_controls,x
+        and #PISTOL_AUTO_BIT
+        .repeat 4
+        lsr a
+        .endrepeat
+        ldx tmp6
+        ora #0               ; return flags describe the setting, not actor X
+        rts
+@weapon:
+        lda wp_auto,y
+        rts
+
+; Low pose bit 1 stores vent state; bit 0 still tracks the held trigger.
+begin_vent:
+        lda wp_vent,y
+        sta a_cool,x
+        lda a_wpose,x
+        ora #WPOSE_VENT
+        sta a_wpose,x
+        cpx #2
+        bcs @r
+        cpy #W_PRIFLE
+        bne :+
+        lda #DMC_RIFLE_VENT
+        jmp dmc_play
+:       lda #SFX_WEAPON_VENT
+        jmp sfx_play
+@r:     rts
+
+vent_ready:
+        lda a_wpose,x
+        and #WPOSE_VENT
+        beq @r
+        lda a_wpose,x
+        and #<~WPOSE_VENT
+        sta a_wpose,x
+        lda #0
+        sta a_charge,x
+        cpx #2
+        bcs @r
+        ldy a_w0,x
+        cpy #W_PPISTOL
+        bne :+
+        lda #DMC_PISTOL_READY
+        jmp dmc_play
+:       lda #SFX_WEAPON_READY
+        jmp sfx_play
+@r:     rts
+
+wp_reload_sound:
+        .byte DMC_AR_RELOAD, DMC_PISTOL_RELOAD, DMC_SNIPER_RELOAD, DMC_ROCKET_RELOAD, DMC_SHOTGUN_RELOAD
+        .byte DMC_PISTOL_VENT, DMC_RIFLE_VENT, DMC_NEEDLER_RELOAD, DMC_FLAME_RELOAD, DMC_RIFLE_VENT
+
 switch_weapon:
         lda #1
         sta aw_step
@@ -1427,6 +1550,7 @@ switch_dir:
         lda #0
         sta a_reload,x
         sta a_charge,x
+        sta a_wpose,x
         lda #12
         sta a_cool,x
 @r:     rts
@@ -1449,7 +1573,9 @@ start_reload:
         cpx #2
         bcs @r
         lda #SFX_RELOAD
-        jmp sfx_play
+        jsr sfx_play
+        lda wp_reload_sound,y
+        jmp dmc_play
 @r:     rts
 
 finish_reload:
@@ -1476,21 +1602,43 @@ finish_reload:
 fire_hitscan:
         lda wp_cone,y
         sta tmp7
-        lda a_flags,x        ; players: a generous aim assist (twice the
-        and #AF_HUMAN        ; weapon's cone, +2) so hits land on NES-sized
+        lda a_flags,x        ; player assist: twice the source cone plus one
+        and #AF_HUMAN        ; unit, with a narrower window than the old +2
         beq :+               ; targets
         lda tmp7
         asl a
         clc
-        adc #2
+        adc #1
         sta tmp7
 :
         lda wp_dmg,y
         sta dmg_amt
         lda #0
         sta dmg_flags
+        lda zap_active
+        beq @normal
+        lda zap_firing
+        beq @normal
+        cpx #0
+        bne @normal
+        ldy zap_target
+        cpy #MAX_ACT
+        bcs @miss
+        lda a_flags,y
+        bpl @miss
+        sty best
+        jsr actor_rel
+        bcs @miss
+        jsr dist16
+        sta bestd
+        ; The optical rectangle does not distinguish head from torso.
+        lda #8
+        sta r_lat
+        jmp @target
+@normal:
         jsr find_target
         bcs @miss
+@target:
         jsr bot_hit_roll     ; bots miss more the farther away the target is
         bcs @miss
         ldx cur
@@ -1550,7 +1698,7 @@ ret_lock:
         lda wp_cone,y        ; the human cone of fire_hitscan
         asl a
         clc
-        adc #2
+        adc #1               ; same tightened cone as the actual human hitscan
         sta tmp7
         lda wp_aimr,y
         pha
@@ -1724,6 +1872,17 @@ find_target:
 
 ; ---------------------------------------------------------------------------
 fire_projectile:
+        lda zap_active
+        beq @std
+        lda zap_firing
+        beq @std
+        cpx #0
+        bne @std
+        lda zap_target
+        cmp #MAX_ACT
+        bcc @std
+        rts
+@std:
         lda wp_spd,y
         tay
         lda map_speed
@@ -1803,14 +1962,42 @@ fire_projectile:
 fire_charged:
         lda a_mag0,x
         cmp #CHG_DRAIN
-        bcc @r
+        bcs :+
+        rts
+:
         sbc #CHG_DRAIN
         sta a_mag0,x
         ldy #W_PPISTOL
         lda wp_vent,y        ; an overcharge vents the pistol
         sta a_cool,x
+        lda a_wpose,x
+        ora #WPOSE_VENT
+        sta a_wpose,x
+        cpx #2
+        bcs :+
+        lda #DMC_CHARGE_FIRE
+        jsr dmc_play
+:
         lda #3
         sta a_flash,x
+        cpx #2
+        bcs :+
+        lda a_w0,x
+        clc
+        adc #1
+        sta fp_fire_pending,x
+:
+        cpx #0
+        bne @project
+        lda zap_active
+        beq @project
+        lda zap_firing
+        beq @project
+        lda zap_target
+        cmp #MAX_ACT
+        bcc @project
+        rts                  ; optical miss spends charge without a centre bolt
+@project:
         lda map_speed
         ldy #CHG_SPD
         jsr mul8
@@ -1826,11 +2013,22 @@ fire_charged:
 @cs:    sta tmp7
         lda #0
         sta tmp6
+        ldx cur              ; speed multiplication clobbers the actor index
         lda #P_CHARGED
         jsr spawn_proj
         bcs @r
         lda #CHG_LIFE
         sta p_life,y
+        cpx #0
+        bne @padtarget
+        lda zap_active
+        beq @padtarget
+        lda zap_firing
+        beq @padtarget
+        lda zap_target
+        sta p_tgt,y          ; track the enemy identified by the light sensor
+        rts
+@padtarget:
         tya
         pha
         lda #4
@@ -1893,6 +2091,7 @@ throw_grenade:
 @sp:    sta tmp7
         lda #0
         sta tmp6
+        ldx cur              ; retain the thrower across speed multiplication
         pla
         jsr spawn_proj
         bcs @r
@@ -2026,8 +2225,9 @@ take_item:
         ldy tmp3
         lda wp_energy,y
         bne @no
+        jsr aw_pickcap       ; arsenal must fit the same byte in hand/hidden
         lda a_res0,x
-        cmp wp_resmax,y
+        cmp tmp2
         bcs @no              ; full: leave it on the ground
         lda tmp6
         clc
@@ -2038,9 +2238,9 @@ take_item:
         clc
         adc a_res0,x
         bcs @cap
-        cmp wp_resmax,y
+        cmp tmp2
         bcc @set
-@cap:   lda wp_resmax,y
+@cap:   lda tmp2
 @set:   sta a_res0,x
         ldx cur
         jmp taken
@@ -2107,31 +2307,59 @@ take_item:
 aw_take:
         jsr aw_base
         ldy tmp3
-        lda wp_mag,y
-        clc
-        adc wp_resmax,y
-        bcc :+
-        lda #255
-:       sta tmp2             ; cap
-        lda tmp3
-        clc
-        adc tmp4
-        tay
-        lda aw_tot,y
-        cmp tmp2
-        bcs @no              ; full: leave it for someone else
+        jsr aw_index
+        ; Offer may itself exceed255. Sum needs ten bits until clamped.
         lda tmp6
         clc
         adc tmp7
-        bcc :+
-        lda #255
-:       clc
-        adc aw_tot,y
-        bcs @cap
+        sta tmp6
+        lda #0
+        adc #0
+        sta tmp7
+        jsr aw_load
+        php
+        clc
+        adc tmp6
+        sta tmp6
+        pla                  ; saved old high bit; PLA/AND preserve low-sum C
+        and #1
+        adc tmp7
+        sta tmp7
+        tya
+        pha
+        ldy tmp3
+        lda wp_mag,y
+        clc
+        adc wp_resmax,y
+        sta tmp2
+        lda #0
+        adc #0
+        sta tmp4             ; aw_base's offset no longer needed
+        pla
+        tay
+        lda tmp7
+        cmp tmp4
+        bcc @sum
+        bne @cap
+        lda tmp6
         cmp tmp2
-        bcc @set
+        bcc @sum
 @cap:   lda tmp2
-@set:   sta aw_tot,y
+        sta tmp6
+        lda tmp4
+        sta tmp7
+@sum:   jsr aw_load
+        sta tmp2
+        lda #0
+        adc #0
+        cmp tmp7
+        bne @set
+        lda tmp2
+        cmp tmp6
+        beq @no              ; full/empty offer: do not consume
+@set:   lsr tmp7
+        lda tmp6
+        jsr aw_store
         jmp taken
 @no:    rts
 
@@ -2225,12 +2453,23 @@ pk_rts: rts
 drop_weapon:
         sta tmp0
         sty tmp1
+        txa
+        pha                  ; allocation also checks the corpse in a drop slot
         lda #$FF
         sta tmp2
         ldy #MAX_ITEMS-1
-@f:     lda it_id,y
-        bmi @use             ; free
+@f:     tya
+        sec
+        sbc #ITEM_DROP0
+        tax
+        lda it_id,y
+        bpl @weapon
+        lda corpse_age,x
+        beq @use             ; neither a weapon nor an unexpired corpse
+        bne @age
+@weapon:
         lda it_resp,y
+@age:
         cmp tmp2
         bcs @nx
         sta tmp2
@@ -2239,8 +2478,12 @@ drop_weapon:
         cpy #ITEM_DROP0
         bcs @f
         ldy tmp4
-@use:   txa
-        pha
+@use:   tya
+        sec
+        sbc #ITEM_DROP0
+        tax
+        lda #0
+        sta corpse_age,x
         tya
         ldx #MAX_ACT-1
 :       cmp body_gun,x
@@ -2285,6 +2528,25 @@ drop_dead:
         ldx cur
         tya                  ; the body keeps its gun beside it (oam.s draws
         sta body_gun,x       ; them as one: no extra sprites on the line)
+        sec
+        sbc #ITEM_DROP0
+        tay
+        lda a_xl,x
+        and #$C0
+        lsr a
+        lsr a
+        lsr a
+        sta tmp0
+        lda a_yl,x
+        and #$C0
+        lsr a
+        ora tmp0
+        sta tmp0
+        txa
+        ora tmp0
+        sta corpse_owner,y
+        lda #BODY_LIFE
+        sta corpse_age,y
 @nw:    ldx cur
         lda #W_NONE
         sta a_w0,x
@@ -2294,7 +2556,7 @@ drop_dead:
 ; Respawn actor X at the best of a few random spawn points (farthest from
 ; the nearest living enemy), team spawns preferred in team games.
 respawn:
-        ldx cur              ; the body is gone: its gun lies on its own
+        ldx cur              ; the live actor detaches; the recent corpse record remains
         lda #$FF
         sta body_gun,x
         lda #0

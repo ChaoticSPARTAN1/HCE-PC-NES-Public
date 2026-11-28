@@ -2,7 +2,7 @@
 
 ![Front and back of the worn silver Halo CE box with the Pretendo Seal of Quality](docs/art/halo-box-mockup.jpg)
 
-**Prototype — community contributions are welcome!** HaloCE-NES is a free, non-commercial
+**Prototype â€” community contributions are welcome!** HaloCE-NES is a free, non-commercial
 fan project that brings *Halo: Combat Evolved* multiplayer to the NES with an original
 first-person arena engine. Take on bots, play head-to-head in two-player split screen,
 or pair a controller with a light gun for solo play.
@@ -15,7 +15,7 @@ supply your own legally obtained copies of *Halo: Combat Evolved* for the origin
 The graphical installer reads your game files on your computer and builds the main ROM,
 the experimental terrain ROM, or both. Extracted data and finished ROMs stay in the
 local output folder you choose. For source builds, Git ignores `private/`, `assets/gen/`,
-`src/gen/` and `build/`. [Graphical installer instructions](https://github.com/ChaoticSPARTAN1/HCE-PC-NES-Public/blob/review/nes-main-terrain-installer-20261102/installer/README.md)
+`src/gen/` and `build/`. [Graphical installer instructions](installer/README.md)
 
 > Halo is a trademark of Microsoft. This unofficial fan project is not affiliated with
 > or endorsed by Microsoft or Nintendo. [Legal notices](NOTICES.md)
@@ -31,8 +31,10 @@ branch, pull request and review workflow.
 
 ![8 Bit Controller and Light Gun with port assignments and one-player setup](docs/controls/8-bit-controller-light-gun.svg)
 
-Build: `python tools/build.py` -> `build/haloce.nes` (cc65 is built locally in
-`tools-local/cc65-src`, Mesen 2 in `tools-local/mesen`).
+**Build both ROMs on Windows.** Double-click **Start Setup.cmd** in this
+checkout. First run downloads the verified development tools. In the blue
+wizard, select your Xbox and retail PC backups, choose an empty local output
+folder, and select **Both ROMs**. [Installer guide](installer/README.md)
 
 ## What's in the ROM
 

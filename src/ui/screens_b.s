@@ -1,6 +1,8 @@
 ; HaloCE-NES menus, BANK05: pregame lobby (+ match start, game_cfg fill) and the
 ; Postgame Carnage Report. Called from the BANK04 loop through uf_farcall.
 .include "uihdr.inc"
+.include "zapper.inc"
+.import disp_sp
 .import a_kills, a_deaths, a_score, a_team, a_flags, team_score, gm_winner
 .import game_cfg, cfg_map, cfg_type, cfg_teams, cfg_score_limit, cfg_time_limit
 .import cfg_humans, cfg_bots, cfg_bot_skill, cfg_p1_team, cfg_p2_team, cfg_shields
@@ -47,11 +49,7 @@ cfg_build:
         lda st_skill
         and #3
         sta cfg_bot_skill
-        lda st_skill              ; lobby ALL WEAPONS: bit 7 set = off
-        asl a
-        lda #0
-        rol a
-        eor #1
+        jsr inventory_mode        ; legacy ON=map; OFF=normal; $40=sandbox
         sta cfg_allwpn
         lda st_team1
         sta cfg_p1_team
@@ -70,7 +68,7 @@ cfg_build:
         ldy #PR_CONTROLS          ; bit 0 button layout, bits 2-3 rumble (PR_RUMBLE_SHIFT)
         lda (ui_ptr2),y
         pha
-        and #1
+        and #(1|PISTOL_AUTO_BIT)
         sta cfg_controls
         pla
         lsr a
@@ -87,7 +85,7 @@ cfg_build:
         ldy #PR_CONTROLS
         lda (ui_ptr2),y
         pha
-        and #1
+        and #(1|PISTOL_AUTO_BIT)
         sta cfg_p2_controls
         pla
         lsr a
@@ -152,11 +150,23 @@ secs_vals:   .byte 0, 5, 10, 15
 ; info panel (rows 4-11) + selectable rows: players' teams (team games),
 ; bots, bot skill, START GAME. Map preview at the right.
 init_pregame:
+        lda zap_device
+        beq :+
+        lda #1
+        sta st_humans
+        lda #0
+        sta st_jst+1
+:
         lda #1
         jsr bg_load
         lda #<s_hdr_split
         ldx #>s_hdr_split
-        jsr header
+        ldy st_humans
+        cpy #2
+        beq :+
+        lda #<s_hdr_solo
+        ldx #>s_hdr_solo
+:       jsr header
         lda #1
         sta ui_col
         lda #4
@@ -195,7 +205,7 @@ init_pregame:
         sta l_row0
         lda #2
         sta l_col
-        lda #18
+        lda #22                   ; longest inventory label (including spaces)
         sta l_w
         lda #1
         sta l_bc0
@@ -211,7 +221,7 @@ init_pregame:
         jsr list_fix_top
         jsr list_draw_all
         jsr pre_hint
-        lda #176
+        lda #192                  ; keep preview clear of the 22-column label
         sta u0
         lda #111
         sta u1
@@ -227,6 +237,7 @@ init_pregame:
         lda #>s_back
         sta ui_ptr2+1
         jsr legend
+        jsr pre_controls
         jmp screen_show
 
 ; rows: [player rows if team game] BOTS, SKILL, ALL WEAPONS, START
@@ -324,14 +335,13 @@ pre_get:
         jmp set_ptr_buf
 @aw:    cpx #4
         bne @start
-        lda #<s_aw_on
-        ldx #>s_aw_on
-        bit st_skill
-        bpl :+
-        lda #<s_aw_off
-        ldx #>s_aw_off
-:       sta ui_ptr
-        stx ui_ptr+1
+        jsr inventory_mode
+        asl a
+        tax
+        lda inventory_names,x
+        sta ui_ptr
+        lda inventory_names+1,x
+        sta ui_ptr+1
         rts
 @start: lda #<s_start_game
         sta ui_ptr
@@ -348,13 +358,12 @@ pre_hint:
         ldy #>s_choose_teams
         cpx #4
         bne @t
-        lda #<s_aw_hint_on
-        ldy #>s_aw_hint_on
-        bit st_skill
-        bpl @p
-        lda #<s_aw_hint_off
-        ldy #>s_aw_hint_off
-        bne @p
+        jsr inventory_mode
+        asl a
+        tax
+        lda inventory_hints,x
+        ldy inventory_hints+1,x
+        jmp @p
 @t:     ldx cfg_teams
         bne @p
         lda #<s_ffa_note
@@ -523,6 +532,25 @@ num_str_at:                       ; A value, X offset -> ui_buf, returns X at te
         rts
 
 upd_pregame:
+        lda zap_device
+        cmp zap_menu_device
+        beq :+
+        jsr pre_controls
+:
+        lda st_humans
+        cmp #1
+        bne @pads
+        lda ui_in
+        and #BTN_SELECT
+        beq @pads
+        inc zap_choice
+        lda zap_choice
+        cmp #3
+        bcc :+
+        lda #0
+        sta zap_choice
+:       jsr pre_controls
+@pads:
         ; player 2 may switch teams with its own d-pad any time
         lda cfg_teams
         beq @nop2
@@ -551,8 +579,9 @@ upd_pregame:
         bne :+
 @okj:   jmp @ok
 :       cpx #2
-        bcc @team
-        beq @bots
+        bcs :+
+        jmp @team
+:       beq @bots
         cpx #4
         beq @aw
         ; skill
@@ -569,12 +598,31 @@ upd_pregame:
 @sk:    and #3
         sta u0
         lda st_skill
-        and #ST_AW_OFF
+        and #ST_AW_MASK
         ora u0
         sta st_skill
         jmp @chg
-@aw:    lda st_skill              ; ALL WEAPONS on <-> off
-        eor #ST_AW_OFF
+@aw:    jsr inventory_mode
+        sta u0
+        lda ui_in
+        and #BTN_RIGHT
+        beq @aw_left
+        inc u0
+        lda u0
+        cmp #3
+        bcc @aw_set
+        lda #0
+        beq @aw_set
+@aw_left:
+        dec u0
+        lda u0
+        bpl @aw_set
+        lda #2
+@aw_set:
+        tay
+        lda st_skill
+        and #3
+        ora inventory_bits,y
         sta st_skill
         jsr pre_hint
         jmp @chg
@@ -890,8 +938,30 @@ actor_name:
         bne @def
         dey
         bpl @sig
+        txa
+        pha
         lda st_prof1,x
-        jmp get_profile_name
+        jsr get_profile_name
+        pla
+        tax
+        ; Generated profile names are placeholders, not the controller number.
+        ; Sharing a default profile must still identify the two human ports.
+        ldy #6
+@default_name:
+        lda ui_buf,y
+        cmp s_an_p1,y
+        bne @custom
+        dey
+        bpl @default_name
+        lda ui_buf+7
+        cmp #'1'
+        bcc @custom
+        cmp #'5'
+        bcs @custom
+        lda ui_buf+8
+        beq @def
+@custom:
+        rts
 @def:   txa
         asl a
         tax
@@ -1265,10 +1335,27 @@ s_ffa_note:     .byte "FREE FOR ALL", 0
 s_red:          .byte "RED", 0
 s_blue:         .byte "BLUE", 0
 s_bots_colon:   .byte "BOTS: ", 0
-s_aw_on:        .byte "ALL WEAPONS: ON", 0
-s_aw_off:       .byte "ALL WEAPONS: OFF", 0
+; Decode without touching skill/profile/save state. Invalid $C0 is normal.
+inventory_mode:
+        lda st_skill
+        bmi @normal
+        and #ST_AW_SANDBOX
+        beq @map
+        lda #2
+        rts
+@map:   lda #1
+        rts
+@normal:lda #0
+        rts
+inventory_bits: .byte ST_AW_OFF, 0, ST_AW_SANDBOX
+inventory_names: .word s_aw_off, s_aw_on, s_aw_sandbox
+inventory_hints: .word s_aw_hint_off, s_aw_hint_on, s_aw_hint_sandbox
+s_aw_off:       .byte "INVENTORY: MAP DEFAULT", 0
+s_aw_on:        .byte "INVENTORY: MAP CYCLE", 0
+s_aw_sandbox:   .byte "INVENTORY: SANDBOX", 0
+s_aw_hint_off:  .byte "TWO SLOTS / NORMAL PICKUPS", 0
 s_aw_hint_on:   .byte "SELECT CYCLES MAP WEAPONS", 0
-s_aw_hint_off:  .byte "NORMAL HALO WEAPON PICKUPS", 0
+s_aw_hint_sandbox: .byte "ALL 10 / EXTRA START AMMO", 0
 s_skill_colon:  .byte "SKILL: ", 0
 skill_names:    .word s_easy, s_normal, s_heroic, s_legendary
 s_easy:         .byte "EASY", 0
@@ -1302,3 +1389,76 @@ bn4:            .byte "PENGUIN", 0
 bn5:            .byte "HOLLYWOOD", 0
 
 
+
+; An optional one-player input scheme, independent of profiles and join count.
+pre_controls:
+        lda zap_device
+        sta zap_menu_device
+        ; Entries 40..47 follow the map preview (8..39) and precede no UI art.
+        ldx #0
+@hide:  lda #$FF
+        sta OAM_PAGE0+160,x
+        inx
+        inx
+        inx
+        inx
+        cpx #32
+        bne @hide
+        lda st_humans
+        cmp #1
+        bne @two
+        lda zap_choice
+        cmp #1
+        beq @text
+        lda zap_device
+        bne @icon
+        lda zap_choice
+        cmp #2
+        bne @text
+@icon:  lda #249
+        sta disp_sp+1
+        ldx #0
+@cell:  lda #55
+        cpx #16
+        bcc :+
+        lda #71
+:       sta OAM_PAGE0+160,x
+        txa
+        lsr a
+        ora #$C1
+        sta OAM_PAGE0+161,x
+        lda #3
+        sta OAM_PAGE0+162,x
+        txa
+        and #12
+        asl a
+        clc
+        adc #208
+        sta OAM_PAGE0+163,x
+        inx
+        inx
+        inx
+        inx
+        cpx #32
+        bne @cell
+@text:  ldx zap_choice
+        lda zap_ctl_lo,x
+        sta ui_ptr
+        lda zap_ctl_hi,x
+        bne @draw
+@two:   lda #<zap_two
+        sta ui_ptr
+        lda #>zap_two
+@draw:  sta ui_ptr+1
+        lda #3
+        sta ui_col
+        lda #22
+        sta ui_row
+        lda #26
+        jmp text_small_pad
+zap_ctl_lo: .byte <zap_auto, <zap_pad, <zap_gun
+zap_ctl_hi: .byte >zap_auto, >zap_pad, >zap_gun
+zap_auto: .byte "SELECT: INPUT AUTO", 0
+zap_pad:  .byte "SELECT: CONTROLLER ONLY", 0
+zap_gun:  .byte "SELECT: PAD + ZAPPER (CRT)", 0
+zap_two:  .byte "2 PLAYERS / 2 CONTROLLERS", 0

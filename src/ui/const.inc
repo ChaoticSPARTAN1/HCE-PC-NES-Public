@@ -75,8 +75,11 @@ X_EDITLIST = SP|26
 X_PROFEDIT = SP|27
 KB_ROW0 = 12
 ; gametype record byte 29 (V_RSV): unused (ALL WEAPONS is a lobby setting, ST_AW_OFF)
-; st_skill bit 7: ALL WEAPONS off (lobby; bits 0-1 = bot skill). Saved with SAVE_LAST.
+; st_skill saved in SAVE_LAST: low 2 bits bot skill; $80 normal (legacy OFF),
+; $00 map cycle (legacy ON), $40 sandbox. $C0 is invalid -> normal.
 ST_AW_OFF = $80
+ST_AW_SANDBOX = $40
+ST_AW_MASK = $C0
 ; profile byte PR_CONTROLS: bits 0-1 button settings (0 default, 1 southpaw), bits 2-3 rumble 0-3
 PR_RUMBLE_SHIFT = 2
 .endif

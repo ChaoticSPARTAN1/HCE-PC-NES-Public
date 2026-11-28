@@ -44,7 +44,7 @@ PREV = ROOT/'build/previews/sprites'
 USE_CACHE = '--no-cache' not in sys.argv
 
 # --------------------------------------------------------------------------- Halo CE camera
-# From the Xbox decomp (HaloRecomp/src/decomp-2e376b992e92): main.c set_window_camera_values()
+# CE camera model: vertical field of view and viewport projection
 #     vertical_field_of_view = 2*atan(0.75 * render_camera_get_adjusted_field_of_view_tangent(fov))
 # render_cameras.c: render_camera_get_adjusted_field_of_view_tangent(fov) = tan(fov/2)*0.85, and
 # render_camera_build_projection(): y scale = 1/tan(vfov/2), x scale = y scale / viewport aspect.
@@ -74,7 +74,7 @@ FOV_CORR = math.tan(CE_FOV/2)/CE_TAN_H       # 1.176: the gun is this much bigge
 # cut 16 px earlier at the bottom. `y_bottom` = wide-render row just below the view (dy 0).
 VIEWS = {
     'single': dict(name='single', w=224, h=160, x0=SINGLE_X0, x1=SINGLE_X1, sx=224/1280, sy=192/960, y_bottom=RH-16/(192/960),
-                   crop_rows=16, per_line=8, cells=44, cells_transient=56, bank=64, pages=2, suffix=''),
+                   crop_rows=16, per_line=8, cells=44, cells_transient=56, bank=32, pages=2, suffix=''),
     'split': dict(name='split', w=224, h=96, x0=0, x1=RW, sx=224/2560, sy=96/960, y_bottom=RH, crop_rows=0, per_line=8, cells=24,
                   cells_transient=28, bank=32, pages=1, suffix='_split'),
 }
@@ -82,6 +82,7 @@ VIEW_ORDER = ('single', 'split')
 FRAME_CELLS = 32             # one 1 KB page per frame
 VIEW_W = 224                 # 3D view width in px (28 tile columns); dx 0 = view centre column
 MAX_PER_LINE = 8             # sprites per scanline for the gun (the engine gives the gun the first OAM slots)
+WORLD_LINE_RESERVE = 2       # world pickup / actor cells remain available beside the gun
 SCALE_STEP = 0.01            # scale search resolution (fraction of true CE scale)
 R3_TOP_MIN = -56             # R3 (cells 32-63) may start at most this far above the view bottom (single view)
 RETICLE_LINES = 2            # the reticle's two sprites share the scanlines around the view centre
@@ -153,6 +154,10 @@ def sp1_order(ramp):
 
 
 FALLBACK_WEAPON_PALETTES = [list(RAMPS['gunmetal']), sp1_order(RAMPS['olive_gold'])]
+# Reserve a stable Chief-green shadow entry in SP1 for fuel-rod FX.
+# Team palettes, reticle highlights and fire/plasma palettes remain distinct.
+FUEL_GREEN = 0x19
+FALLBACK_WEAPON_PALETTES[1][2] = FUEL_GREEN
 TEAM_PALETTES = [[0x0F, 0x16, 0x27], [0x0F, 0x11, 0x27]]   # SP2 red team, SP3 blue team (visor gold)
 
 
@@ -177,7 +182,7 @@ MC_GREEN = (0.42, 0.55, 0.28)   # colour-change tint for the cyborg fp arms (Mas
 WEAPONS = [
     dict(id=0, key='assault_rifle', label='Assault Rifle', tag='assault rifle', map='beavercreek',
          fire=('first-person firing', 1), alt=('first-person reload-full', 4), alt_kind='reload',
-         flash=FLASH_AR, flash_px=440, tint=None, pal=('gunmetal', 'olive_cyan'), fx=('flash', 'brass'), fx_pals=(2,), gun_pals=(0,),
+         flash=(FLASH_AR[0], 7), flash_px=320, flash_shape='five-point', tint=None, pal=('gunmetal', 'olive_cyan'), fx=('flash', 'brass'), fx_pals=(2,), gun_pals=(0,),
          glow_mats=('display', 'numbers', 'ar data', 'icons'), glow_colour=(0.35, 0.85, 1.0), glow_always=True, glow_pals=(1,)),
     dict(id=1, key='pistol', label='Pistol', tag='pistol', map='beavercreek',
          fire=('first-person fire-1', 1), alt=('first-person reload-empty', 6), alt_kind='reload',
@@ -221,7 +226,7 @@ WEAPONS = [
 ]
 
 
-def flash_image(ctx, spec, px, tint):
+def flash_image(ctx, spec, px, tint, shape=None):
     name, seq = spec
     t = ctx.tag('bitm', name)
     first, count, sprites = ctx.sequences(t)[seq]
@@ -235,6 +240,20 @@ def flash_image(ctx, spec, px, tint):
         lum = rgb.max(axis=-1, keepdims=True)
         rgb = np.clip(lum*np.array(tint)*1.25+np.clip(lum-170, 0, 255)*0.8, 0, 255)
     out = Image.fromarray(np.dstack((rgb, rgb.max(axis=-1))).astype(np.uint8), 'RGBA')
+    if shape == 'five-point':
+        # User-requested NES silhouette treatment, cropped from the original
+        # AR particle texture. Never fill pixels outside its source alpha.
+        mask = Image.new('L', out.size)
+        cx, cy = out.width/2, out.height/2
+        radius = min(out.size)*0.48
+        points = []
+        for i in range(10):
+            angle = -math.pi/2+i*math.pi/5
+            length = radius if i%2==0 else radius*0.42
+            points.append((cx+math.cos(angle)*length, cy+math.sin(angle)*length))
+        ImageDraw.Draw(mask).polygon(points, fill=255)
+        alpha = np.minimum(np.asarray(out.getchannel('A')), np.asarray(mask))
+        out.putalpha(Image.fromarray(alpha))
     scale = px/max(out.size)
     return out.resize((max(1, round(out.width*scale)), max(1, round(out.height*scale))), Image.Resampling.LANCZOS)
 
@@ -434,9 +453,15 @@ def compose_fx(w, pose, src_rgba, markers, seed):
     rng = np.random.RandomState(seed+100)
     for kind in kinds:
         if kind == 'flash':
-            fl = flash_image(ctx, w['flash'], px*(1.0 if seed == 0 else 0.85), w['tint'])
+            fl = flash_image(ctx, w['flash'], px*(1.0 if seed == 0 else 0.85), w['tint'], w.get('flash_shape'))
             fl = fl.rotate(rng.uniform(-40, 40) if seed else 0, Image.Resampling.BICUBIC)
-            layer_over(layer, fl, mx+(RW/2-mx)*0.10, my+(RH/2-my)*0.10, 1.5)
+            forward = 0.85 if w.get('flash_shape') == 'five-point' else 0.10
+            fx_x = mx+(RW/2-mx)*forward
+            fx_y = my+(RH/2-my)*forward
+            if w.get('flash_shape') == 'five-point':
+                fx_x = mx-px*0.50
+                fx_y = my-px*0.75
+            layer_over(layer, fl, fx_x, fx_y, 1.5)
         elif kind == 'jet':
             flame_jet(ctx, layer, mx, my, px, seed)
         elif kind == 'brass':
@@ -1232,7 +1257,7 @@ def finish_frames(w, raws):
             frgb[fol] = 0
             if (fa | fol).any():
                 layers['fx'] = dict(rgb=frgb, alpha=(fa | fol), outline=fol)
-        out[k] = dict(rgb=rgb, alpha=a | ol, outline=ol, ink=(f['ink'] & a) | ol, detail=f['detail'], hands=f['hands'] & (a | ol), muzzle_xy=f.get('muzzle_xy'),
+        out[k] = dict(preserve_fx=w.get('flash_shape') == 'five-point', rgb=rgb, alpha=a | ol, outline=ol, ink=(f['ink'] & a) | ol, detail=f['detail'], hands=f['hands'] & (a | ol), muzzle_xy=f.get('muzzle_xy'),
                       accent=f['accent'] & a, region=f['region'] & a,
                       glowmask=(f['glow']['alpha'] & a) if f.get('glow') is not None else np.zeros_like(a),
                       layers=layers, dx=f['dx'], dy=f['dy'], window=f['window'])
@@ -1284,11 +1309,11 @@ def scanline_max(ent, view_h=192):
 
 
 def line_limits(view):
-    """sprites the gun may use per scanline (dy -view_h .. -1): 8, less the reticle's two on
-    the lines around the view centre"""
+    """Reserve world cells on each line; also account for the centre reticle."""
     lim = np.full(view['h'], MAX_PER_LINE, np.int32)
     c = view['h']//2
     lim[max(0, c-8):c+8] -= RETICLE_LINES
+    lim = np.minimum(lim, MAX_PER_LINE-WORLD_LINE_RESERVE)
     return lim
 
 
@@ -1458,6 +1483,8 @@ def place_frame(frame, view, pals, rules, dither, allow_flicker, max_cells, bias
         #    the effect palette when the effect fills at least FX_MERGE of it (the nozzle lit by
         #    the fire), otherwise those few pixels hide behind the gun's edge
         for c in body_cells:
+            if frame.get('preserve_fx'):
+                break  # keep every point; transparent gun-cell pixels reveal the FX behind
             x0, y0 = c['dx']-frame['dx'], c['dy']-frame['dy']
             ys, xs = slice(max(0, y0), y0+16), slice(max(0, x0), x0+8)
             sub = fxl['alpha'][ys, xs] & ~frame['alpha'][ys, xs]
@@ -1498,6 +1525,8 @@ def place_frame(frame, view, pals, rules, dither, allow_flicker, max_cells, bias
                     bad.append(c)
             if not bad or mz is None:
                 break
+            if frame.get('preserve_fx'):
+                return None, 'fx_shape'  # scale the whole frame instead of shaving its points
             for c in bad:
                 y0 = c['dy']-frame['dy']
                 for yy in range(max(0, y0), min(fxl['alpha'].shape[0], y0+16)):
@@ -1571,7 +1600,7 @@ def place_frame(frame, view, pals, rules, dither, allow_flicker, max_cells, bias
             dropped[groups[gi][1].pop(i)['kind']] += 1
     if total() > max_cells:
         return None, 'sprites'
-    if not allow_flicker and (dropped['body'] or dropped['glow'] or dropped['decal']):
+    if not allow_flicker and (dropped['body'] or dropped['glow'] or dropped['decal'] or frame.get('preserve_fx') and dropped['fx']):
         return None, 'sprites'          # a shared pose must be complete: the scale search goes on
     bank = nes.CellBank(10**6)
     ent = []
@@ -1628,6 +1657,7 @@ class Entity:
     def __init__(self, key, cfg, src, shared, fx_poses, pal_names, rules):
         self.key, self.cfg, self.src, self.shared, self.fx_poses = key, cfg, src, shared, fx_poses
         self.pals = [list(RAMPS[pal_names[0]]), sp1_order(RAMPS[pal_names[1]])]+[list(p) for p in TEAM_PALETTES]
+        self.pals[1][2] = FUEL_GREEN  # fixed green across weapon/throw/objective views
         self.rules = rules
         self.max_cells = cfg.get('max_cells')
         self.P = prepare_entity(key, src, cfg.get('decal'))
@@ -1651,9 +1681,9 @@ class Entity:
         for pose in poses:
             for dither in sorted({self.cfg.get('dither', 0.10), 0.0}, reverse=True):
                 budget = view['cells_transient'] if transient else view['cells']
-                # the user's one flicker exception: effect cells of the fire frames that do not fit
-                # the line budget alternate (group A / B); the gun itself never flickers
-                fxf = pose in ('fire', 'fire2') and bool(self.cfg.get('fx')) and not self.cfg.get('objective')
+                # Firing uses stable cells. Trim excess muzzle halo rather than
+                # alternating its cells against the gun on successive frames.
+                fxf = False
                 res, why = place_frame(frames[pose], view, self.pals, self.rules, dither, allow_flicker,
                                        min(budget, self.max_cells or budget), self.cfg.get('bias'), fx_flicker=fxf)
                 if res is not None:
@@ -2098,11 +2128,11 @@ def reticle_review(fx, fbank, atable, abank, palettes, weapon_palettes, path):
 
 # (id, label, map, model tag, preferred box w x h, fallback box w x h when the page is full)
 PICKUPS = [
-    (0, 'Assault Rifle', 'beavercreek', r'weapons\assault rifle\assault rifle', (24, 12), (16, 10)),
+    (0, 'Assault Rifle', 'beavercreek', r'weapons\assault rifle\assault rifle', (16, 12), (16, 10)),
     (1, 'Pistol', 'beavercreek', r'weapons\pistol\pistol', (16, 12), (8, 10)),
-    (2, 'Sniper Rifle', 'beavercreek', r'weapons\sniper rifle\sniper rifle', (24, 10), (16, 8)),
-    (3, 'Rocket Launcher', 'beavercreek', r'weapons\rocket launcher\rocket launcher', (24, 12), (16, 9)),
-    (4, 'Shotgun', 'beavercreek', r'weapons\shotgun\shotgun', (24, 8), (16, 7)),
+    (2, 'Sniper Rifle', 'beavercreek', r'weapons\sniper rifle\sniper rifle', (16, 10), (16, 8)),
+    (3, 'Rocket Launcher', 'beavercreek', r'weapons\rocket launcher\rocket launcher', (16, 12), (16, 9)),
+    (4, 'Shotgun', 'beavercreek', r'weapons\shotgun\shotgun', (16, 8), (16, 7)),
     (5, 'Plasma Pistol', 'beavercreek', r'weapons\plasma pistol\plasma pistol', (16, 14), (16, 12)),
     (6, 'Plasma Rifle', 'beavercreek', r'weapons\plasma rifle\plasma rifle', (16, 14), (16, 12)),
     (7, 'Needler', 'beavercreek', r'weapons\needler\needler', (16, 16), (16, 12)),
@@ -2402,39 +2432,17 @@ def reticle_image(seq):
 
 
 def flame_puff_image(kind):
-    """world flame puffs (palette 2: black / red / gold): 0 = tight bright core near the nozzle,
-    1 = medium with licking tongues, 2 = large billow with darker (red) edges and dark tips"""
-    if kind == 0:
-        im = bitmap_sprite('beavercreek', r'weapons\flamethrower\bitmaps\cloud fire', 0, 12)
-        img, _ = fit_image(additive_to_rgba(im, tint=FIRE_TINT), 8, 8, sat=1.3, gamma=0.8, alpha_thr=70)
-        return even_width(img), r'beavercreek: bitm weapons\flamethrower\bitmaps\cloud fire seq 0 sprite 12'
-    size = 16 if kind == 1 else 24
-    H_ = size
-    yy, xx = np.mgrid[0:H_*8, 0:size*8]
-    cx, cy = size*4, H_*4.6
-    d = np.hypot((xx-cx)/(size*3.2), (yy-cy)/(H_*3.0))
-    a = np.clip(1.25-d, 0, 1)
-    rng = np.random.RandomState(kind)
-    for i in range(3 if kind == 1 else 5):      # tongues licking upward
-        tx = cx+rng.uniform(-size*2.6, size*2.6)
-        ty = cy-rng.uniform(H_*2.5, H_*4.2)
-        dt = np.hypot((xx-tx)/(size*1.1), (yy-ty)/(H_*2.2))
-        a = np.maximum(a, np.clip(1.0-dt, 0, 1))
-    t = np.clip(1.4-d*1.5, 0, 1)
-    core = np.array((1.0, 0.9, 0.45))
-    edge = np.array((0.85, 0.2, 0.05)) if kind == 2 else np.array((1.0, 0.5, 0.1))
-    rgb = (edge*(1-t[..., None])+core*t[..., None])*255
-    rgba = np.dstack((rgb, (a > 0.25)*255.))
-    img, _ = fit_image(rgba, size, H_, sat=1.0, gamma=1.0, lohi=(0, 255), alpha_thr=100)
-    img = symmetrise(even_width(img))
-    if kind == 2:   # smoke-ish dark tips along the top rows
-        top = np.nonzero(img['alpha'].any(1))[0].min()
-        img['rgb'][top:top+3][img['alpha'][top:top+3]] = 0
-    if kind == 2:
-        # the tips too, and padded to 24 px so the mirror axis is a cell boundary: the right
-        # column is the h-flip of the left (4 unique cells instead of 6)
-        img = pad_to(symmetrise(img), 24, img['alpha'].shape[0])
-    return img, 'procedural (fire-cloud like billow)'
+    """Source flame tongues, not circular procedural billows; <=2 cells each."""
+    ctx = cache('dangercanyon')
+    path = r'effects\particles\flash\bitmaps\burning flame'
+    tag = ctx.tag('bitm', path)
+    first, count, sprites = ctx.sequences(tag)[0]
+    frame = min(kind * 2, max(0, len(sprites)-1))
+    im = bitmap_sprite('dangercanyon', path, 0, frame).transpose(Image.Transpose.ROTATE_90)
+    width = 8 if kind < 2 else 16
+    img, _ = fit_image(additive_to_rgba(im, tint=FIRE_TINT), width, 16,
+                       sat=1.3, gamma=0.8, alpha_thr=25)
+    return even_width(img), f'dangercanyon: bitm {path} seq 0 sprite {frame}'
 
 
 def build_fx(palettes):
@@ -2470,8 +2478,13 @@ def build_fx(palettes):
             m = r'weapons\plasma grenade\plasma grenade'
             put(key, label, fit_image(object_render('beavercreek', m, SIDE), 7, 7, sat=1.5, gamma=0.7)[0], 'beavercreek: mode '+m, pals=(3,))
         elif key == 'fuel_rod':
-            put(key, label, fit_image(glow_blob(7, 6, (1.0, 0.95, 0.6), (0.85, 0.6, 0.1)), 8, 7, sat=1.0, gamma=1.0, lohi=(0, 255))[0],
-                'procedural glow (in Halo the fuel rod is drawn by glow/particle effects; gold: no green in SP2/SP3)')
+            path = r'effects\particles\energy\bitmaps\cloud c fire'
+            im = bitmap_sprite('dangercanyon', path, 0, 0)
+            img, _ = fit_image(additive_to_rgba(im), 8, 8, alpha_thr=55)
+            idx = np.where(img['alpha'], 3, 0).astype(np.uint8)
+            h, w = idx.shape
+            proj[key] = place_indexed(bank, 5, idx, -w//2, -h//2, 1)
+            info.append(dict(item=label, source='dangercanyon: bitm '+path+' seq 0 sprite 0; reserved SP1 green', size=[w,h], sprites=len(proj[key])))
         elif key == 'plasma_bolt':
             put(key, label, fit_image(glow_blob(8, 5, (0.9, 0.95, 1.0), (0.1, 0.35, 0.9)), 8, 6, sat=1.0, gamma=1.0, lohi=(0, 255))[0],
                 'procedural glow (in Halo plasma bolts are light/contrail effects)', pals=(3,))
@@ -2496,18 +2509,40 @@ def build_fx(palettes):
     h, w = img['alpha'].shape
     muzzle = place(bank, 5, cut_cells(img, -w//2, -(h//2)), palettes, (2,), 0.0)
     info.append(dict(item='Muzzle flash (world)', source=r'beavercreek: flash h ar fp seq 6', size=[w, h], sprites=len(muzzle)))
-    expl = []
-    for n, (sz, sh_, spr) in enumerate(((8, 8, 3), (16, 16, 20), (24, 16, 40))):
-        im = bitmap_sprite('beavercreek', r'effects\particles\flash\bitmaps\fire cloud', 0, spr)
-        img, _ = fit_image(additive_to_rgba(im, tint=FIRE_TINT, gain=1.3), sz, sh_, alpha_thr=50, sat=1.4, gamma=0.75)
-        img = symmetrise(even_width(img))
-        h, w = img['alpha'].shape
-        expl.append(place(bank, 5, cut_cells(img, -w//2, -(h//2)), palettes, (2,), 0.15))
-        info.append(dict(item=f'Explosion frame {n}', source=f'beavercreek: fire cloud seq 0 sprite {spr} (h-symmetrised)',
-                         size=[w, h], sprites=len(expl[-1])))
+    # One mirrored cloud supplies three sizes within the same FX CHR page.
+    im = bitmap_sprite('beavercreek', r'effects\particles\flash\bitmaps\fire cloud', 0, 40)
+    img, _ = fit_image(additive_to_rgba(im, tint=FIRE_TINT, gain=1.3), 48, 32,
+                       alpha_thr=50, sat=1.4, gamma=0.75)
+    columns = np.linspace(0, img['alpha'].shape[1]-1, 48).astype(int)
+    img = {key: value[:, columns].copy() for key,value in img.items()}
+    img = pad_to(img, 48, 32)
+    for key in ('rgb', 'alpha', 'outline', 'ink'):
+        if key in img:
+            a = img[key].copy()
+            a[:, 24:] = a[:, :24][:, ::-1]
+            a[16:] = a[:16][::-1]
+            img[key] = a
+    cloud = place(bank, 5, cut_cells(img, -24, -16), palettes, (2,), 0.0)
+    expl = [[(dy+8, t, a, dx) for dy,t,a,dx in cloud if dy == -16 and -8 <= dx < 8],
+            [e for e in cloud if -16 <= e[3] < 16], cloud]
+    for n, (w,h) in enumerate(((16,16),(32,32),(48,32))):
+        info.append(dict(item=f'Explosion frame {n}', source='beavercreek: fire cloud seq 0 sprite 40 (mirrored cloud)',
+                         size=[w,h], sprites=len(expl[n])))
+    # Reuse the same original fire-cloud alpha for a green fuel-rod impact.
+    # The compact source-flame tiers leave room for these three shared cells.
+    def green(entries):
+        out = []
+        for dy, tile, attr, dx in entries:
+            cell = bank.cells[((tile & 0xFE)-192)//2]
+            cell = np.where(cell >= 2, 3, cell).astype(np.uint8)
+            index, flips = bank.add(cell)
+            out.append((dy, nes.oam_tile(5,index), ((attr ^ flips) & 0xC0) | 1, dx))
+        return out
+    fuel_expl = [green(expl[0]), green(expl[1])]
+    fuel_expl.append(fuel_expl[1])
     assert len(bank.cells) <= 32, len(bank.cells)
     assert len(bank.cells) <= FX_CELLS, f'FX page: {len(bank.cells)} cells, only {FX_CELLS} (cells 30/31 are the motion-tracker blips)'
-    return bank, dict(reticles=reticles, reticles_red=reticles_red, projectiles=proj, muzzle=muzzle, explosion=expl), info
+    return bank, dict(reticles=reticles, reticles_red=reticles_red, projectiles=proj, muzzle=muzzle, explosion=expl, fuel_explosion=fuel_expl), info
 
 
 # --------------------------------------------------------------------------- first person (final)
@@ -2692,7 +2727,7 @@ def write_outputs(weapons, grenades, objectives, abank, atable, pbank, ptable, f
             '.global grenade_frame_table, grenade_frame_pages, grenade_cells_used, grenade_frame_table_split, grenade_frame_pages_split, grenade_cells_used_split',
             '.global objective_frame_table, objective_frame_pages, objective_cells_used, objective_frame_table_split, objective_frame_pages_split, objective_cells_used_split',
             '.global actor_frame_table, actor_heights, pickup_table, projectile_table, flame_puff_table, grenade_world_table',
-            '.global explosion_table, muzzle_flash_world, reticle_table, reticle_red_table']
+            '.global fuel_explosion_table, explosion_table, muzzle_flash_world, reticle_table, reticle_red_table']
     if bgun and bgun.get('page'):
         inc.insert(-1, 'BODY_GUN_ROWS = 2                  ; body_gun_N: the 28 px dead body (ACTOR_PAGE, R4) + its weapon pickup one sprite row above (PICKUP_PAGE, R3): dy -32..-1')
         inc[-1] += ', body_gun_table'
@@ -2826,6 +2861,9 @@ def write_outputs(weapons, grenades, objectives, abank, atable, pbank, ptable, f
     L += ['', 'explosion_table:', '    .word ' + ', '.join(f'explosion_{i}' for i in range(len(fx['explosion'])))]
     for i, e in enumerate(fx['explosion']):
         L += asm_meta(f'explosion_{i}', e)
+    L += ['', 'fuel_explosion_table:', '    .word fuel_explosion_0, fuel_explosion_1, fuel_explosion_2']
+    for i, entries in enumerate(fx['fuel_explosion']):
+        L += asm_meta(f'fuel_explosion_{i}', entries)
     L += [''] + asm_meta('muzzle_flash_world', fx['muzzle'])
     L += ['', '; per weapon id 0-9 (Halo CE reticle shapes); attr palette 1 = the held weapon\'s SP1', 'reticle_table:']
     for wid in range(10):
@@ -3138,7 +3176,7 @@ def main():
     manifest = dict(
         palettes=[[f'${u:02X}' for u in p] for p in palettes],
         chr_pages=npages,
-        camera=dict(source='HaloRecomp/src/decomp-2e376b992e92 main.c set_window_camera_values, render_cameras.c render_camera_build_projection',
+        camera=dict(source='CE camera and viewport projection model',
                     observer_fov_deg=70, vertical_half_tangent=round(CE_TAN_V, 5), single_horizontal_half_tangent=round(CE_TAN_H, 5),
                     single_horizontal_fov_deg=round(math.degrees(2*math.atan(CE_TAN_H)), 2), split_horizontal_half_tangent=round(CE_TAN_H_SPLIT, 5),
                     wide_render=[RW, RH], single_window_columns=[SINGLE_X0, SINGLE_X1]),

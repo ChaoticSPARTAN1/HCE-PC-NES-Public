@@ -2,15 +2,27 @@
 
 ![Front and back of the worn silver Halo CE box with the Pretendo Seal of Quality](docs/art/halo-box-mockup.jpg)
 
-> Unofficial fan project. Halo is a trademark of Microsoft. Not endorsed by or
-> affiliated with Microsoft. No game assets are included; see [NOTICES.md](NOTICES.md).
+**Prototype — community contributions are welcome!** HaloCE-NES is a free, non-commercial
+fan project that brings *Halo: Combat Evolved* multiplayer to the NES with an original
+first-person arena engine. Take on bots, play head-to-head in two-player split screen,
+or pair a controller with a light gun for solo play.
 
-Private fan project: a Halo: Combat Evolved multiplayer demake for the NES
-(MMC3 / TKROM: 512 KB PRG, 256 KB CHR, 8 KB battery WRAM, NTSC). It targets real
-NES hardware (TKROM-compatible cart or EverDrive N8) and the Analogue Pocket NES
-cores (agg23 / Spiritualized). All assets are derived from the user's own Halo CE
-map files and must never be published (`assets/gen`, `src/gen`, `private`,
-`build`).
+**No retail game files or prebuilt ROMs are distributed.** This repository contains the
+engine source, build tools, controller guides and legal notices. To build all 19 maps,
+supply your own legally obtained copies of *Halo: Combat Evolved* for the original Xbox
+(13 maps) and retail PC (six additional maps).
+
+The graphical installer reads your game files on your computer and builds the main ROM,
+the experimental terrain ROM, or both. Extracted data and finished ROMs stay in the
+local output folder you choose. For source builds, Git ignores `private/`, `assets/gen/`,
+`src/gen/` and `build/`. [Graphical installer instructions](https://github.com/ChaoticSPARTAN1/HCE-PC-NES-Public/blob/review/nes-main-terrain-installer-20261102/installer/README.md)
+
+> Halo is a trademark of Microsoft. This unofficial fan project is not affiliated with
+> or endorsed by Microsoft or Nintendo. [Legal notices](NOTICES.md)
+
+The engine targets NTSC NES hardware (MMC3 / TKROM, 512 KB PRG, 256 KB CHR and 8 KB
+battery-backed WRAM), including compatible cartridges and the EverDrive N8. It also
+targets the agg23 and Spiritualized NES cores on the Analogue Pocket.
 
 Collaborators: see [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the
 branch, pull request and review workflow.

@@ -13,6 +13,10 @@ map files and must never be published (`assets/gen`, `src/gen`, `private`,
 Collaborators: see [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the
 branch, pull request and review workflow.
 
+![8 Bit Controller with button mappings, radial menu and profile options](docs/controls/8-bit-controller.svg)
+
+![8 Bit Controller and Light Gun with port assignments and one-player setup](docs/controls/8-bit-controller-light-gun.svg)
+
 Build: `python tools/build.py` -> `build/haloce.nes` (cc65 is built locally in
 `tools-local/cc65-src`, Mesen 2 in `tools-local/mesen`).
 
